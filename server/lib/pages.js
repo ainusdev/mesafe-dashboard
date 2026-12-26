@@ -1,5 +1,6 @@
 // 검색으로 들어오는 사람을 위한 나라별 글 페이지. 자료를 받아 HTML 을 돌려주는 순수 함수와 경로 연결만 둔다.
 const COUNTRIES = require('../data/countries.json')
+const { renderOsint } = require('./osint')
 
 const HOUR = 3600_000
 const FRESH_MS = 3 * HOUR
@@ -68,7 +69,7 @@ ${body}
 ${coffeeUrl ? `<p><a href="${esc(coffeeUrl)}" rel="noopener">☕ ${t.coffee}</a></p>` : ''}</main></body></html>`
 }
 
-function renderCountry({ country, lang, fires, airports, checkedAt, now, siteUrl, coffeeUrl }) {
+function renderCountry({ country, lang, fires, airports, checkedAt, now, siteUrl, coffeeUrl, osint }) {
   const t = T[lang], name = country.name[lang]
   const known = checkedAt && now - checkedAt <= FRESH_MS
   const mine = airports.filter(a => a.country === country.iso && a.iata && a.type === 'large_airport')
@@ -85,6 +86,7 @@ function renderCountry({ country, lang, fires, airports, checkedAt, now, siteUrl
 ${known ? `<p class="muted">${t.checked(Math.max(0, Math.round((now - checkedAt) / 60000)))}</p>` : ''}
 <p class="warn">${t.warn}</p>
 <p><a class="btn" href="/">${t.map}</a></p>
+${osint ? renderOsint({ ...osint, lang, now }) : ''}
 ${rows ? `<h2>${t.list}</h2><table><tr><th>${t.time}</th><th>${t.power}</th><th>${t.place}</th></tr>${rows}</table>` : ''}
 <h2>${t.what}</h2><p>${t.whatText}</p>
 ${mine.length ? `<h2>${t.airports}</h2><ul>${mine.map(a => `<li>${esc(a.name)} (${esc(a.iata)})${a.municipality ? `, ${esc(a.municipality)}` : ''}</li>`).join('')}</ul><p class="muted">${t.airportNote}</p>` : ''}
@@ -104,7 +106,7 @@ function sitemap(siteUrl) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map(p => `<url><loc>${siteUrl}${p}</loc></url>`).join('\n')}\n</urlset>\n`
 }
 
-// getState() → { fires, airports, firesCheckedAt }
+// getState(iso) → { fires, airports, firesCheckedAt, osint }
 function mountPages(app, getState, { siteUrl, coffeeUrl }) {
   const send = (res, html) => res.set('Cache-Control', 'public, max-age=300').type('html').send(html)
   app.get('/sitemap.xml', (_req, res) => res.type('application/xml').send(sitemap(siteUrl)))
@@ -112,8 +114,8 @@ function mountPages(app, getState, { siteUrl, coffeeUrl }) {
     app.get(`/${lang}`, (_req, res) => send(res, renderIndex({ lang, siteUrl, coffeeUrl })))
     for (const country of COUNTRIES) {
       app.get(`/${lang}/${country.slug}`, (_req, res) => {
-        const { fires, airports, firesCheckedAt } = getState()
-        send(res, renderCountry({ country, lang, fires, airports, checkedAt: firesCheckedAt, now: Date.now(), siteUrl, coffeeUrl }))
+        const { fires, airports, firesCheckedAt, osint } = getState(country.iso)
+        send(res, renderCountry({ country, lang, fires, airports, checkedAt: firesCheckedAt, now: Date.now(), siteUrl, coffeeUrl, osint }))
       })
     }
   }

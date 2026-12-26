@@ -20,6 +20,7 @@ const { fetchAircraft }                           = require('./lib/aircraft')
 const { fetchFIRMS, deduplicateFires }             = require('./lib/fires')
 const { mountWeb }                                = require('./lib/web')
 const { mountPages }                              = require('./lib/pages')
+const { fetchOfficial, fetchReports, osintFor }   = require('./lib/osint')
 const { fetchAirspaceStatus, getCachedAirspaceStatus }  = require('./lib/notam')
 
 // ─── Express + Socket.io ──────────────────────────────────────────────────────
@@ -40,7 +41,7 @@ app.use(express.json())
 mountWeb(app, process.env.WEB_DIR)
 // 나라별 글 페이지와 사이트맵 — SITE_URL 이 있을 때만
 if (process.env.SITE_URL) {
-  mountPages(app, () => ({ fires: fireData, airports: airportData, firesCheckedAt }), { siteUrl: process.env.SITE_URL, coffeeUrl: process.env.COFFEE_URL })
+  mountPages(app, iso => ({ fires: fireData, airports: airportData, firesCheckedAt, osint: osintFor(iso) }), { siteUrl: process.env.SITE_URL, coffeeUrl: process.env.COFFEE_URL })
 }
 
 const PORT = process.env.PORT || 3001
@@ -130,6 +131,15 @@ function startPollingCycles() {
   // FlightAware 화면을 읽는 일이라 끌 수 있게 둔다. 끄면 공항은 모두 '확인 안 됨'
   const airspaceOn = process.env.AIRSPACE_ENABLED !== 'false'
   if (airspaceOn) doFetchAirspace().catch(e => dlog(`airspace err: ${e.message}`))
+
+  // 오신트는 글 페이지에만 쓰므로 그 페이지를 켰을 때만 받는다. GDELT 는 요청이 잦으면 막는다.
+  if (process.env.SITE_URL) {
+    const run = (fn, tag) => () => fn().then(r => log(tag, JSON.stringify(r)))
+    for (const [fn, ms, tag] of [[run(fetchOfficial, 'Official'), 3600_000, 'Official'], [run(fetchReports, 'Reports'), 900_000, 'Reports']]) {
+      fn().catch(e => log(tag, `Fetch error: ${e.message}`, 'error'))
+      setInterval(() => fn().catch(e => log(tag, `Fetch error: ${e.message}`, 'error')), ms)
+    }
+  }
 
   schedule(doFetchAircraft, acInt, 'OpenSky')
   schedule(doFetchFIRMS, fiInt, 'FIRMS')

@@ -1,0 +1,10 @@
+{
+  "gdeltQuery": "(missile OR airstrike OR drone OR explosion OR evacuation OR airspace) (\"Saudi Arabia\" OR Riyadh OR Qatar OR Kuwait OR Bahrain OR UAE OR Iraq OR Iran OR Israel OR Lebanon OR Yemen OR Syria) sourcelang:english",
+  "minOutlets": 3,
+  "knownOutlets": ["reuters.com", "apnews.com", "bbc.com", "bbc.co.uk", "aljazeera.com", "france24.com", "dw.com", "cnn.com", "nytimes.com", "washingtonpost.com", "theguardian.com", "ft.com", "bloomberg.com", "arabnews.com", "timesofisrael.com", "thenationalnews.com", "yna.co.kr"],
+  "keywords": {
+    "SA": ["saudi", "riyadh", "jeddah", "dammam", "dhahran"], "AE": ["uae", "emirates", "dubai", "abu dhabi"], "QA": ["qatar", "doha"], "KW": ["kuwait"], "BH": ["bahrain", "manama"],
+    "OM": ["oman", "muscat"], "IQ": ["iraq", "baghdad", "erbil", "basra"], "IR": ["iran", "tehran", "isfahan"], "JO": ["jordan", "amman"], "LB": ["lebanon", "beirut", "hezbollah"],
+    "IL": ["israel", "tel aviv", "jerusalem", "gaza"], "SY": ["syria", "damascus", "aleppo"], "YE": ["yemen", "sanaa", "houthi"], "TR": ["turkey", "turkiye", "ankara", "istanbul"]
+  }
+}
