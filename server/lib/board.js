@@ -8,10 +8,11 @@ const { getKo } = require('./translate')
 const { reach } = require('./routes')
 const { tip } = require('./ads')
 const { fresh } = require('./legs')
+const ROUTES = require('../data/routes.json')
 
 const T = {
   ko: { title: '중동 현황판', desc: '중동 14개 나라의 공격 보도, 여행 단계, 한국까지 가는 길을 한 화면에 띄워 두는 현황판입니다. 스스로 새로 고칩니다.', heads: ['나라', '미국 정부 안내', '24시간 보도', '한국까지'], none: '찾지 못함', unknown: '확인 안 됨', full: '전체 화면으로', got: '자료', old: n => `${n}분 전 자료입니다. 인터넷 연결을 확인하세요.`,
-    phone: '영사안전콜센터(24시간)', note: '한국까지: 최근 48시간에 뜬 비행기와 국경 자료 기준. 찾지 못했다고 길이 없는 것은 아닙니다.', count: n => `${n}건` },
+    phone: '영사안전콜센터(24시간)', note: `한국까지: 최근 ${ROUTES.defaultDays}일 동안 뜬 비행기와 국경 자료 기준. 찾지 못했다고 길이 없는 것은 아닙니다.`, count: n => `${n}건` },
   en: { title: 'Middle East status board', desc: 'Attack reports and travel advice levels for 14 Middle East countries on one screen that refreshes itself.', heads: ['Country', 'US government advice', 'Reports, 24 h'], none: 'None found', unknown: 'Not confirmed', full: 'Full screen', got: 'Data', old: n => `This data is ${n} minutes old. Check the internet connection.`,
     phone: 'Korean consular call centre (24 h)', note: 'Levels are set by the US Department of State.', count: n => String(n) },
 }

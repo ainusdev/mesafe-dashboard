@@ -1,5 +1,5 @@
 {
-  "windowHours": 48, "staleHours": 3, "maxStops": 6, "maxPorts": 8, "lateMinutes": 30,
+  "windowHours": 720, "defaultDays": 7, "dayOptions": [2, 7, 30], "maxLegs": 20000, "staleHours": 3, "maxStops": 6, "maxPorts": 8, "lateMinutes": 30,
   "suggest": [
     {"title": {"ko": "", "en": ""}, "to": ["KR", "near"]},
     {"title": {"ko": "아시아", "en": "Asia"}, "to": ["JP", "TH", "VN", "PH", "SG", "MY", "HK", "TW", "CN"]},

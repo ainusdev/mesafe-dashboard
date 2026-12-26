@@ -329,3 +329,11 @@ test('제보 · 제안하기 원과 바닥 글 링크가 모든 화면에 있고
   assert.match(css, /\.save button\{[^}]*min-height:48px\}/); assert.match(css, /\.save button\[hidden\]\{display:none\}/)
   assert.match(css, /\.tell button:disabled\{opacity:\.65\}/)
 })
+
+test('나라 화면의 공항 목록은 최근 7일 자료라고 적고, 7일이 넘은 비행기는 넣지 않는다', () => {
+  const leg = at => ({ from: 'RUH', to: 'DXB', at, state: 'flown', airline: 'SVA', flight: 'SV 1', proof: 'seen' })
+  const ko = page({ lang: 'ko', legs: [leg(NOW - 60_000)], legsAt: NOW }), en = page({ lang: 'en', legs: [leg(NOW - 60_000)], legsAt: NOW })
+  assert.match(ko, /리야드.*RUH.*1분 전.*1곳/s); assert.match(ko, /최근 7일 자료입니다/); assert.match(en, /From the last 7 days/); assert.doesNotMatch(ko, /48시간|720시간/)
+  const old = page({ lang: 'ko', legs: [leg(NOW - 8 * 24 * H)], legsAt: NOW })
+  assert.match(old, /리야드[\s\S]*?확인하지 못했습니다/); assert.doesNotMatch(old, /비행 확인/)
+})

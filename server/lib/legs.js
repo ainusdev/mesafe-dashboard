@@ -3,7 +3,9 @@ const CONFIG = require('../data/routes.json')
 const COUNTRIES = require('../data/countries.json')
 const { A, ORDER, byIcao, land } = require('./places')
 const { airlines, onPath: PATH } = CONFIG
-const HOUR = 3600_000, RAD = Math.PI / 180, WINDOW = CONFIG.windowHours * HOUR
+// WINDOW: 보관하는 기간(30일). 화면에서 고른 기간은 hours 로 넘기고, 안 넘기면 defaultDays(7일).
+const HOUR = 3600_000, RAD = Math.PI / 180, WINDOW = CONFIG.windowHours * HOUR, DEFAULT_HOURS = CONFIG.defaultDays * 24, MAX_LEGS = CONFIG.maxLegs || 20000
+const span = hours => (Number.isFinite(hours) && hours > 0 ? hours : DEFAULT_HOURS) * HOUR
 const REGION = COUNTRIES.map(c => c.iso)
 
 // ─── 근거 모으기 ─────────────────────────────────────────────────────────────
@@ -49,19 +51,20 @@ function seenLegs(aircraft, table, now) {
     return i < 0 ? [] : [{ from: byIcao[stops[i]], to: byIcao[stops[i + 1]], flight, airline: flight.slice(0, 3), at: Math.round(now - (ac.seen_pos || 0) * 1000), proof: 'seen', state: 'flown', late: 0 }]
   })
 }
-// 같은 길, 같은 항공사는 가장 최근 것만 남긴다
+// 같은 길, 같은 항공사는 가장 최근 것만 남긴다. 보관 기간을 넘은 것과, maxLegs 를 넘는 오래된 것부터 버린다
 function addLegs(old, fresh, now) {
   const kept = new Map()
   for (const l of [...old, ...fresh].sort((x, y) => x.at - y.at)) if (now - l.at <= WINDOW) kept.set([l.from, l.to, l.airline, l.state].join('|'), l)
-  return [...kept.values()]
+  const out = [...kept.values()].sort((a, b) => a.at - b.at)
+  return out.length > MAX_LEGS ? out.slice(-MAX_LEGS) : out
 }
 
 // ─── 길 찾기 ─────────────────────────────────────────────────────────────────
 const uniq = (list, key) => { const seen = new Set(); return list.filter(x => !seen.has(key(x)) && seen.add(key(x))) }
 const far = way => way.reduce((n, l) => n + km(A[l.from].at, A[l.to].at), 0)
 // to: 나라 코드, 공항 목록, 또는 'near'. levels: 나라 → 미국 정부 안내 단계. 4단계(여행 금지)인 나라로는 보내지 않는다.
-function findWays({ from, to, legs, now, levels = {} }) {
-  const recent = legs.filter(l => now - l.at <= WINDOW).sort((a, b) => b.at - a.at), flown = recent.filter(l => l.state === 'flown')
+function findWays({ from, to, legs, now, levels = {}, hours = DEFAULT_HOURS }) {
+  const recent = legs.filter(l => now - l.at <= span(hours)).sort((a, b) => b.at - a.at), flown = recent.filter(l => l.state === 'flown')
   const out = flown.filter(l => land(l.from) === from && land(l.to) !== from), safe = iso => (levels[iso] || 0) < 4
   const goal = new Set(Array.isArray(to) ? to : ORDER.filter(k => land(k) === to))
   const direct = uniq(out.filter(l => goal.has(l.to)), l => [l.from, l.to, l.airline].join()).map(l => [l])
@@ -74,9 +77,9 @@ function findWays({ from, to, legs, now, levels = {} }) {
 }
 
 // 한 공항에서 뜬 것이 확인된 편: 마지막으로 뜬 때와 간 곳
-function departures(iata, legs, now) {
-  const mine = legs.filter(l => l.from === iata && l.state === 'flown' && now - l.at <= WINDOW).sort((a, b) => b.at - a.at)
+function departures(iata, legs, now, hours = DEFAULT_HOURS) {
+  const mine = legs.filter(l => l.from === iata && l.state === 'flown' && now - l.at <= span(hours)).sort((a, b) => b.at - a.at)
   return { at: mine[0]?.at || null, to: [...new Set(mine.map(l => l.to))] }
 }
 const fresh = (at, now) => !!at && now - at <= CONFIG.staleHours * HOUR
-module.exports = { REGION, HOUR, km, fresh, hongKongLegs, seenLegs, addLegs, findWays, departures }
+module.exports = { REGION, HOUR, DEFAULT_HOURS, km, fresh, hongKongLegs, seenLegs, addLegs, findWays, departures }

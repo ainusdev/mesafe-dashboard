@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
-const { hongKongLegs, seenLegs, addLegs, findWays } = require('../server/lib/legs.js'), { renderWays } = require('../server/lib/routes.js'), { resolve, suggest } = require('../server/lib/places.js')
+const { hongKongLegs, seenLegs, addLegs, findWays, departures, DEFAULT_HOURS } = require('../server/lib/legs.js'), { renderWays, mountWays } = require('../server/lib/routes.js'), { resolve, suggest } = require('../server/lib/places.js'), CONFIG = require('../server/data/routes.json')
 
 const NOW = Date.UTC(2026, 11, 26, 12), H = 3600_000
 const hk = (list, date = '2026-12-26') => [{ date, list }]
@@ -44,8 +45,8 @@ test('직항이 있으면 직항을, 갈아타는 길은 두 구간이 모두 �
   assert.deepEqual(w.direct.map(x => x.map(l => `${l.from}-${l.to}`)), [['DXB-ICN']])
   assert.deepEqual(w.stops.map(x => x.map(l => `${l.from}-${l.to}`)), [['DXB-HKG', 'HKG-ICN']])
 })
-test('결항된 편과 오래된 편은 길의 근거로 쓰지 않는다', () => {
-  const w = findWays({ from: 'AE', to: 'KR', legs: [leg('DXB', 'ICN', { state: 'cancelled' }), leg('AUH', 'ICN', { at: NOW - 49 * H })], now: NOW })
+test('결항된 편과 기간 밖의 편은 길의 근거로 쓰지 않는다', () => {
+  const w = findWays({ from: 'AE', to: 'KR', legs: [leg('DXB', 'ICN', { state: 'cancelled' }), leg('AUH', 'ICN', { at: NOW - 169 * H })], now: NOW })
   assert.equal(w.direct.length, 0); assert.equal(w.cancelled.length, 1)
 })
 test('여행 금지인 나라를 거치는 길은 권하지 않는다', () => {
@@ -55,9 +56,9 @@ test('이웃 나라로 나가는 길은 덜 위험한 나라부터 보여 준다
   const w = findWays({ from: 'AE', to: 'near', legs: [leg('DXB', 'BGW'), leg('DXB', 'MCT'), leg('DXB', 'AUH'), leg('DXB', 'HKG')], now: NOW, levels: { IQ: 4, OM: 2 } })
   assert.deepEqual(w.near.map(l => l.to), ['MCT'])
 })
-test('같은 길은 가장 최근 것 하나만 남기고 오래된 것은 버린다', () => {
-  const kept = addLegs([leg('DXB', 'HKG', { at: NOW - 5 * H }), leg('AUH', 'HKG', { at: NOW - 60 * H })], [leg('DXB', 'HKG', { at: NOW - H })], NOW)
-  assert.deepEqual(kept.map(l => [l.from, l.at]), [['DXB', NOW - H]])
+test('같은 길은 가장 최근 것 하나만 남기고, 30일을 넘은 것은 버린다', () => {
+  const kept = addLegs([leg('DXB', 'HKG', { at: NOW - 5 * H }), leg('AUH', 'HKG', { at: NOW - 721 * H }), leg('DOH', 'HKG', { at: NOW - 60 * H })], [leg('DXB', 'HKG', { at: NOW - H })], NOW)
+  assert.deepEqual(kept.map(l => [l.from, l.at]), [['DOH', NOW - 60 * H], ['DXB', NOW - H]])
 })
 
 const draw = (over = {}) => renderWays({ lang: 'ko', siteUrl: 'https://x.test', legs: [], checkedAt: NOW - H, now: NOW, levels: {}, ...over })
@@ -150,4 +151,89 @@ test('번호표는 도시 이름과 비행기를 가리지 않고, 이름은 지
     for (const n of names) assert.ok(Math.hypot(Math.max(0, Math.abs(a - n.x) - n.half), Math.max(0, n.y - n.f * .85 - b, b - n.y - n.f * .2)) >= r, '번호표가 이름을 가린다')
     for (const [p, q, f] of jets) assert.ok(Math.hypot(a - p, b - q) >= r + f * .4, '번호표가 비행기를 가린다')
   }
+})
+
+// ─── 2·7·30일 기간 세그먼트 ────────────────────────────────────────────────────
+const D = 24 * H
+const segLinks = html => [...html.match(/<nav class="seg"[\s\S]*?<\/nav>/)[0].matchAll(/<a href="([^"]+)"([^>]*)>([^<]+)<\/a>/g)].map(m => ({ href: m[1], cur: /aria-current="page"/.test(m[2]), label: m[3] }))
+
+test('보관은 30일까지, 기본은 7일, 선택지는 2·7·30일이고 상한이 있다', () => {
+  assert.equal(CONFIG.windowHours, 720); assert.equal(CONFIG.defaultDays, 7); assert.deepEqual(CONFIG.dayOptions, [2, 7, 30]); assert.equal(DEFAULT_HOURS, 168); assert.ok(CONFIG.maxLegs > 0)
+})
+test('기본은 7일이고, 세그먼트는 2·7·30일 세 가지이며 7일에만 표시가 있다', () => {
+  const html = draw({ from: 'AE', to: 'KR', legs: [leg('DXB', 'HKG'), leg('HKG', 'ICN')] }), links = segLinks(html)
+  assert.match(html, /최근 7일 동안 실제로 뜬 비행기만 보여 드립니다/); assert.match(html, /최근 7일 자료에서 직항은 찾지 못했습니다/)
+  assert.deepEqual(links.map(l => l.label), ['2일', '7일', '30일']); assert.deepEqual(links.map(l => l.cur), [false, true, false])
+  assert.deepEqual(links.map(l => l.href), ['/ko/ways?from=AE&amp;to=KR&amp;days=2', '/ko/ways?from=AE&amp;to=KR&amp;days=7', '/ko/ways?from=AE&amp;to=KR&amp;days=30'])
+  assert.match(html, /<nav class="seg" aria-label="확인 기간">/)
+})
+test('영어 화면은 2d·7d·30d 로 적는다', () => {
+  const html = draw({ lang: 'en', from: 'AE', to: 'KR', legs: [leg('DXB', 'HKG'), leg('HKG', 'ICN')] })
+  assert.deepEqual(segLinks(html).map(l => l.label), ['2d', '7d', '30d'])
+  assert.match(html, /Only flights that actually flew in the last 7 days/); assert.match(html, /in the last 7 days of data/)
+})
+test('2일·7일·30일을 고르면 그 기간의 비행기만 쓴다', () => {
+  const legs = [leg('DXB', 'ICN', { at: NOW - 30 * H, airline: 'UAE', flight: 'EK 1' }), leg('DXB', 'ICN', { at: NOW - 5 * D, airline: 'KAL', flight: 'KE 1' }), leg('DXB', 'ICN', { at: NOW - 20 * D, airline: 'QTR', flight: 'QR 1' })]
+  const at = days => draw({ from: 'AE', to: 'KR', legs, days }), t2 = at(2), t7 = at(7), t30 = at(30)
+  assert.match(t2, /최근 2일 동안/); assert.match(t2, /에미레이트항공 EK 1/); assert.doesNotMatch(t2, /KE 1|QR 1/)
+  assert.match(t7, /최근 7일 동안/); assert.match(t7, /EK 1/); assert.match(t7, /대한항공 KE 1/); assert.doesNotMatch(t7, /QR 1/)
+  assert.match(t30, /최근 30일 동안/); assert.match(t30, /QR 1/); assert.match(t30, /EK 1/)
+  assert.deepEqual(segLinks(t2).map(l => l.cur), [true, false, false]); assert.deepEqual(segLinks(t30).map(l => l.cur), [false, false, true])
+  assert.match(t2, /<input type="hidden" name="days" value="2">/); assert.doesNotMatch(t7, /name="days"/)
+  assert.deepEqual(segLinks(t2).map(l => l.href), ['/ko/ways?from=AE&amp;to=KR&amp;days=2', '/ko/ways?from=AE&amp;to=KR&amp;days=7', '/ko/ways?from=AE&amp;to=KR&amp;days=30'], '기간을 바꿔도 고른 나라와 목적지는 남는다')
+})
+test('주소의 기간이 2·7·30이 아니면 7일로 돌아온다', () => {
+  for (const days of ['', 'abc', '5', '0', '-2', '15', null, undefined, '7일', ['2', '9']]) {
+    const html = draw({ from: 'AE', to: 'KR', days })
+    assert.match(html, /최근 7일 동안/, String(days)); assert.deepEqual(segLinks(html).map(l => l.cur), [false, true, false], String(days))
+  }
+  assert.match(draw({ from: 'AE', to: 'KR', days: '2' }), /최근 2일 동안/, '문자열 2도 받는다')
+})
+test('findWays·departures 는 hours 로 기간을 고르고, 보관은 30일까지다', () => {
+  const old = leg('DXB', 'ICN', { at: NOW - 20 * D }), fresh = leg('AUH', 'ICN', { at: NOW - 30 * H })
+  assert.equal(findWays({ from: 'AE', to: 'KR', legs: [old, fresh], now: NOW, hours: 48 }).direct.length, 1)
+  assert.equal(findWays({ from: 'AE', to: 'KR', legs: [old, fresh], now: NOW, hours: 168 }).direct.length, 1)
+  assert.equal(findWays({ from: 'AE', to: 'KR', legs: [old, fresh], now: NOW, hours: 720 }).direct.length, 2)
+  assert.equal(findWays({ from: 'AE', to: 'KR', legs: [old], now: NOW }).direct.length, 0, '기본은 7일')
+  assert.equal(addLegs([leg('DXB', 'ICN', { at: NOW - 29 * D })], [], NOW).length, 1, '30일 안이면 남긴다')
+  assert.equal(addLegs([leg('DXB', 'ICN', { at: NOW - 31 * D })], [], NOW).length, 0, '30일을 넘으면 버린다')
+  assert.equal(departures('DXB', [leg('DXB', 'ICN', { at: NOW - 20 * D })], NOW).at, null, '공항 목록 기본은 7일')
+  assert.equal(departures('DXB', [leg('DXB', 'ICN', { at: NOW - 20 * D })], NOW, 720).at, NOW - 20 * D)
+})
+test('기간이 좁으면 30일 기록으로 넓혀 보기 링크를 보여 주고, 30일이면 링크가 없다', () => {
+  const legs = [leg('DXB', 'HKG'), leg('HKG', 'ICN')]
+  const d2 = draw({ from: 'AE', to: 'KR', legs, days: 2 }), d7 = draw({ from: 'AE', to: 'KR', legs }), d30 = draw({ from: 'AE', to: 'KR', legs, days: 30 })
+  assert.match(d2, /최근 2일 자료에서 직항은 찾지 못했습니다\. <a href="\/ko\/ways\?from=AE&amp;to=KR&amp;days=30">30일 기록으로 넓혀 보기<\/a>/)
+  assert.match(d7, /최근 7일 자료에서 직항은 찾지 못했습니다\. <a href="\/ko\/ways\?from=AE&amp;to=KR&amp;days=30">30일 기록으로 넓혀 보기<\/a>/)
+  assert.doesNotMatch(d30, /넓혀 보기/); assert.match(d30, /최근 30일 자료에서 직항은 찾지 못했습니다\./)
+  const none = draw({ from: 'AE', to: 'KR', legs: [], days: 7 })
+  assert.match(none, /지금 확인된 길이 없습니다/); assert.match(none, /<p class="go"><a href="\/ko\/ways\?from=AE&amp;to=KR&amp;days=30">30일 기록으로 넓혀 보기<\/a><\/p>/)
+  assert.doesNotMatch(draw({ from: 'AE', to: 'KR', legs: [], days: 30 }), /넓혀 보기/)
+  assert.match(draw({ days: 2 }), /<p class="go"><a href="\/ko\/ways\?days=30">30일 기록으로 넓혀 보기<\/a><\/p>/, '나라를 고르지 않았을 때도 막다른 길이 아니다')
+  assert.doesNotMatch(draw({ days: 30 }), /넓혀 보기/)
+  assert.match(draw({ lang: 'en', from: 'AE', to: 'KR', legs, days: 2 }), /Widen to 30 days of records/)
+})
+test('편마다 얼마나 오래된 자료인지 적어 최근 편과 오래된 편을 가른다', () => {
+  const legs = [leg('DXB', 'HKG', { at: NOW - 5 * D, flight: 'EK 382' }), leg('HKG', 'ICN', { at: NOW - 3 * H, airline: 'KAL', flight: 'KE 2012' })]
+  const ko = draw({ from: 'AE', to: 'KR', days: 30, legs })
+  assert.match(ko, /EK 382,[\s\S]*?<em class="age old">5일 전 마지막<\/em>/); assert.match(ko, /KE 2012,[\s\S]*?<em class="age">최근 2일 내<\/em>/)
+  const en = draw({ lang: 'en', from: 'AE', to: 'KR', days: 30, legs })
+  assert.match(en, /last flown 5 days ago/); assert.match(en, /within 2 days/)
+  assert.match(draw({ from: 'AE', to: 'KR', legs: [leg('DXB', 'ICN', { at: NOW - 47 * H })], days: 7 }), /최근 2일 내/)
+  assert.match(draw({ from: 'AE', to: 'KR', legs: [leg('DXB', 'ICN', { at: NOW - 49 * H })], days: 7 }), /<em class="age old">2일 전 마지막<\/em>/)
+})
+test('세그먼트는 손가락으로 누를 만큼 크고, 현재 기간과 오래된 편은 색으로 구분한다', () => {
+  const css = readFileSync(new URL('../server/lib/page.css', import.meta.url), 'utf8')
+  assert.match(css, /\.seg a\{[^}]*min-height:44px/); assert.match(css, /\.seg a\[aria-current\]\{[^}]*background:var\(--act\)/); assert.match(css, /\.ways em\.age\.old\{color:var\(--t3\)\}/)
+})
+test('주소의 ?days 를 읽고, 잘못된 값이면 7일로 그린다', async () => {
+  const express = createRequire(new URL('../server/lib/routes.js', import.meta.url))('express'), app = express()
+  mountWays(app, () => ({ legs: [], checkedAt: Date.now(), levels: {}, notices: [] }), { siteUrl: 'https://m.test' })
+  const s = app.listen(0, '127.0.0.1'); await new Promise(r => s.once('listening', r))
+  try {
+    const at = async q => { const r = await fetch(`http://127.0.0.1:${s.address().port}/ko/ways?${q}`); assert.equal(r.status, 200); return r.text() }
+    const h2 = await at('from=AE&to=KR&days=2'); assert.match(h2, /최근 2일 동안/); assert.match(h2, /days=30">/)
+    const h30 = await at('from=AE&to=KR&days=30'); assert.match(h30, /최근 30일 동안/); assert.match(h30, /from=AE&amp;to=KR&amp;days=30" aria-current="page"/)
+    const bad = await at('from=AE&to=KR&days=99'); assert.match(bad, /최근 7일 동안/); assert.match(bad, /from=AE&amp;to=KR&amp;days=7"/)
+  } finally { s.close() }
 })

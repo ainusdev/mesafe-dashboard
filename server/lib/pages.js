@@ -33,7 +33,7 @@ const T = {
     warn: 'This is not an official warning system. Follow your government and local authorities.',
     what: 'What a heat spot means', whatText: 'Satellites report places that are hotter than their surroundings. In this region many are gas flares at oil and gas fields, farm burning or industry. A heat spot alone does not mean an attack.',
     list: 'Strongest heat spots', time: 'Detected (UTC)', power: 'Power (MW)', place: 'Nearest airport', near: (d, a) => `${d} km from ${a}`, none: '-',
-    airports: 'Airports', airportNote: h => `From the last ${h} hours. An airport with no confirmed flight is not necessarily closed. Check with your airline before you travel.`, portSeen: (rel, n) => `A flight left ${rel}, ${n} ${n === 1 ? 'destination' : 'destinations'}`, portNone: 'No departing flight confirmed', portStale: 'Not confirmed. We have not received flight data recently.',
+    airports: 'Airports', airportNote: d => `From the last ${d} days. An airport with no confirmed flight is not necessarily closed. Check with your airline before you travel.`, portSeen: (rel, n) => `A flight left ${rel}, ${n} ${n === 1 ? 'destination' : 'destinations'}`, portNone: 'No departing flight confirmed', portStale: 'Not confirmed. We have not received flight data recently.',
     official: 'Official travel advice', links: [['US Department of State', 'https://travel.state.gov/'], ['UK foreign travel advice', 'https://www.gov.uk/foreign-travel-advice']],
     board: 'Status board for big screens', map: 'Aircraft map', ways: 'Find a way out', all: 'All countries', index: 'Middle East safety by country', indexDesc: 'Satellite heat spots, airports and official travel advice for 14 Middle East countries.', tg: 'Telegram alerts', tgSub: 'Subscribe on Telegram', coffee: 'Buy me a coffee', support: 'This site is free. Its maker pays for the server and the domain. If it helped you, you can chip in.',
     share: 'Share', copied: 'Copied', about: 'About', privacy: 'Privacy', contact: 'Tips & ideas', source: 'Source code',
@@ -53,7 +53,7 @@ const T = {
     warn: '공식 경보가 아닙니다. 외교부와 현지 당국의 안내를 따르세요.',
     what: '열점이란?', whatText: '주변보다 뜨거운 곳을 위성이 찾아낸 것입니다. 이 지역에서는 유전의 가스 불꽃, 농지 소각, 공장인 경우가 많습니다. 열점만으로 공격이라고 볼 수 없습니다.',
     list: '가장 강한 열점', time: '발견 시각 (UTC)', power: '세기 (MW)', place: '가까운 공항', near: (d, a) => `${a}에서 ${d}km`, none: '-',
-    airports: '공항', airportNote: h => `최근 ${h}시간 자료입니다. 확인하지 못했다고 공항이 닫힌 것은 아닙니다. 타기 전에 항공사에 확인하세요.`, portSeen: (rel, n) => `${rel} 비행 확인, 도착지 ${n}곳`, portNone: '뜬 비행기를 확인하지 못했습니다', portStale: '확인 안 됨. 항공 자료를 최근에 받지 못했습니다.',
+    airports: '공항', airportNote: d => `최근 ${d}일 자료입니다. 확인하지 못했다고 공항이 닫힌 것은 아닙니다. 타기 전에 항공사에 확인하세요.`, portSeen: (rel, n) => `${rel} 비행 확인, 도착지 ${n}곳`, portNone: '뜬 비행기를 확인하지 못했습니다', portStale: '확인 안 됨. 항공 자료를 최근에 받지 못했습니다.',
     official: '공식 안전 정보', links: [['외교부 해외안전여행', 'https://www.0404.go.kr/'], ['영사안전콜센터(24시간) +82-2-3210-0404', 'tel:+82-2-3210-0404']],
     board: '큰 화면 현황판', map: '비행기 지도', ways: '갈 수 있는 길 찾기', all: '모든 나라', index: '중동 나라별 상황', indexDesc: '중동 14개 나라의 위성 열점, 공항, 공식 안전 정보를 모았습니다.', tg: '텔레그램 알림', tgSub: '텔레그램 알림 구독', coffee: '커피 한 잔 보내기', support: 'MESAFE는 무료입니다. 서버와 도메인 비용은 만든 사람이 냅니다. 도움이 됐다면 커피 한 잔으로 응원해 주세요.',
     share: '공유하기', copied: '복사했어요', about: '소개', privacy: '개인정보 안내', contact: '제보 · 제안하기', source: '소스 코드',
@@ -194,7 +194,7 @@ function portList(country, { lang, legs, legsAt, now }) {
   const t = T[lang], left = Object.fromEntries(Object.keys(A).filter(k => land(k) === country.iso).map(k => [k, departures(k, legs, now)]))
   const shown = Object.keys(left).filter(k => ROUTES.airports[k] || left[k].at).sort((a, b) => left[b].to.length - left[a].to.length).slice(0, ROUTES.maxPorts)
   const row = k => { const d = left[k], name = `<strong>${esc(A[k][lang])} <small>${k}</small></strong>`; return d.at ? `<li><details><summary>${name}<span>${t.portSeen(relTag(d.at, now, osintText[lang]), d.to.length)}</span></summary><p>${d.to.map(c => esc(A[c][lang])).join(', ')}</p></details></li>` : `<li>${name}<span>${t.portNone}</span></li>` }
-  return `<h2>${t.airports}</h2>${freshLegs(legsAt, now) ? `<ul class="ways ports">${shown.map(row).join('')}</ul><p class="muted">${t.airportNote(ROUTES.windowHours)}</p>` : `<p>${t.portStale}</p>`}`
+  return `<h2>${t.airports}</h2>${freshLegs(legsAt, now) ? `<ul class="ways ports">${shown.map(row).join('')}</ul><p class="muted">${t.airportNote(ROUTES.defaultDays)}</p>` : `<p>${t.portStale}</p>`}`
 }
 
 // 한 나라의 한 줄. 자료를 못 받은 칸은 0 이 아니라 null 이다.

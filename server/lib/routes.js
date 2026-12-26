@@ -16,8 +16,9 @@ const { airlines } = CONFIG, RAD = Math.PI / 180
 const T = {
   ko: {
     title: '갈 수 있는 길 찾기', desc: '지금 있는 나라에서 한국이나 다른 나라로 가는 직항과 갈아타는 길, 이웃 나라로 나가는 길을 찾아 줍니다. 실제로 뜬 것이 확인된 비행기만 보여 줍니다.',
-    lead: h => `최근 ${h}시간 동안 실제로 뜬 비행기만 보여 드립니다.`, from: '지금 있는 나라', fromPick: '나라 고르기', to: '가려는 곳', toPick: '목적지 고르기', noPlace: s => `'${s}'을(를) 찾지 못했습니다. 공항 코드(ICN), 도시(방콕), 나라(일본)로 적어 주세요.`, near: '가까운 나라로 먼저', nearSub: '지금 나라보다 위험 단계가 높지 않은 곳', find: '공항 코드, 도시, 나라로 찾기', noFound: '찾지 못했습니다. 공항 코드(ICN), 도시(방콕), 나라(일본)로 적어 주세요.', hops: n => (n ? `경유 ${n}회` : '직항'), byRoad: h => `육로 + ${h}`, routesH: '가는 길', gap: (a, b) => `${a}에서 ${b}까지는 따로 이동해야 합니다.`, pickOne: '번호를 누르면 그 길이 지도에서 진해집니다.', onMap: n => `${n}번 길을 지도에서 보기`, fromHere: c => `${c}에서 길이 확인된 곳`,
-    directNone: '최근 48시간 자료에서 직항은 찾지 못했습니다.', nearH: '가까운 나라로 먼저 나가는 길', cancelled: '결항',
+    lead: d => `최근 ${d}일 동안 실제로 뜬 비행기만 보여 드립니다.`, from: '지금 있는 나라', fromPick: '나라 고르기', to: '가려는 곳', toPick: '목적지 고르기', noPlace: s => `'${s}'을(를) 찾지 못했습니다. 공항 코드(ICN), 도시(방콕), 나라(일본)로 적어 주세요.`, near: '가까운 나라로 먼저', nearSub: '지금 나라보다 위험 단계가 높지 않은 곳', find: '공항 코드, 도시, 나라로 찾기', noFound: '찾지 못했습니다. 공항 코드(ICN), 도시(방콕), 나라(일본)로 적어 주세요.', hops: n => (n ? `경유 ${n}회` : '직항'), byRoad: h => `육로 + ${h}`, routesH: '가는 길', gap: (a, b) => `${a}에서 ${b}까지는 따로 이동해야 합니다.`, pickOne: '번호를 누르면 그 길이 지도에서 진해집니다.', onMap: n => `${n}번 길을 지도에서 보기`, fromHere: c => `${c}에서 길이 확인된 곳`,
+    period: '확인 기간', dayLabel: d => `${d}일`, widen: '30일 기록으로 넓혀 보기', recent: '최근 2일 내', lastDays: n => `${n}일 전 마지막`,
+    directNone: d => `최근 ${d}일 자료에서 직항은 찾지 못했습니다.`, nearH: '가까운 나라로 먼저 나가는 길', cancelled: '결항',
     none: '지금 확인된 길이 없습니다. 비행기가 없다는 뜻은 아닙니다. 항공사나 영사안전콜센터에 물어보세요.', nearNone: '지금 확인된 편이 없습니다. 비행기가 없다는 뜻은 아닙니다.',
     stale: '확인 안 됨. 항공 자료를 최근에 받지 못했습니다. 잠시 뒤에 다시 열어 보세요.', thin: n => `${n}에는 비행기 신호를 받는 곳이 적어, 떠난 비행기가 자료에 안 잡힐 때가 많습니다.`,
     open: '지금 한국까지 길이 확인된 나라', before: '예약하기 전에', checks: ['좌석과 요금은 알 수 없습니다. 항공사에 확인하세요.', '갈아탈 시간이 되는지, 거치는 나라에 비자가 필요한지도 확인하세요. 저희는 확인하지 않았습니다.'],
@@ -30,8 +31,9 @@ const T = {
   },
   en: {
     title: 'Find a way out', desc: 'Direct flights, one-stop routes and flights to neighbouring countries from where you are. Only flights confirmed to have flown.',
-    lead: h => `Only flights that actually flew in the last ${h} hours.`, from: 'Where you are', fromPick: 'Choose a country', to: 'Where you want to go', toPick: 'Choose a destination', noPlace: s => `We could not find "${s}". Try an airport code (ICN), a city (Bangkok) or a country (Japan).`, near: 'A nearby country first', nearSub: 'With an advice level no higher than where you are', find: 'Search by airport code, city or country', noFound: 'Nothing found. Try an airport code (ICN), a city (Bangkok) or a country (Japan).', hops: n => (n ? `${n} stop${n > 1 ? 's' : ''}` : 'Direct'), byRoad: h => `By land + ${h.toLowerCase()}`, routesH: 'Routes', gap: (a, b) => `You need to get from ${a} to ${b} yourself.`, pickOne: 'Tap a number to highlight that route on the map.', onMap: n => `Show route ${n} on the map`, fromHere: c => `Confirmed routes from ${c}`,
-    directNone: 'We found no direct flight in the last 48 hours of data.', nearH: 'To a nearby country first', cancelled: 'Cancelled',
+    lead: d => `Only flights that actually flew in the last ${d} days.`, from: 'Where you are', fromPick: 'Choose a country', to: 'Where you want to go', toPick: 'Choose a destination', noPlace: s => `We could not find "${s}". Try an airport code (ICN), a city (Bangkok) or a country (Japan).`, near: 'A nearby country first', nearSub: 'With an advice level no higher than where you are', find: 'Search by airport code, city or country', noFound: 'Nothing found. Try an airport code (ICN), a city (Bangkok) or a country (Japan).', hops: n => (n ? `${n} stop${n > 1 ? 's' : ''}` : 'Direct'), byRoad: h => `By land + ${h.toLowerCase()}`, routesH: 'Routes', gap: (a, b) => `You need to get from ${a} to ${b} yourself.`, pickOne: 'Tap a number to highlight that route on the map.', onMap: n => `Show route ${n} on the map`, fromHere: c => `Confirmed routes from ${c}`,
+    period: 'Time window', dayLabel: d => `${d}d`, widen: 'Widen to 30 days of records', recent: 'within 2 days', lastDays: n => `last flown ${n} days ago`,
+    directNone: d => `We found no direct flight in the last ${d} days of data.`, nearH: 'To a nearby country first', cancelled: 'Cancelled',
     none: 'No route is confirmed right now. That does not mean there are no flights. Ask an airline or your embassy.', nearNone: 'No flight is confirmed right now. That does not mean there are none.',
     stale: 'Not confirmed. We have not received flight data recently. Please try again shortly.', thin: n => `Few receivers cover ${n}, so departing flights are often missing from our data.`,
     open: 'Countries with a confirmed way to South Korea', before: 'Before you book', checks: ['We do not know seats or fares. Check with the airline.', 'Check that you have time to change planes and whether you need a transit visa. We have not checked these.'],
@@ -46,14 +48,22 @@ const T = {
 // '오만으로', '카타르로'처럼 받침에 맞춘다
 const ro = w => { const f = (w.charCodeAt(w.length - 1) - 0xac00) % 28; return f > 0 && f !== 8 ? '으로' : '로' }
 const TABLE_PAGE = 'https://github.com/vradarserver/standing-data'
+const DAYS = CONFIG.dayOptions || [2, 7, 30], DEFAULT_DAYS = CONFIG.defaultDays || 7
+// ?days=2|7|30 이 아니면 기본 7일
+const daysOf = v => { const s = Array.isArray(v) ? v[v.length - 1] : v, n = /^\d+$/.test(String(s ?? '').trim()) ? Number(s) : NaN; return DAYS.includes(n) ? n : DEFAULT_DAYS }
 const cities = way => [way[0].from, ...way.map(l => l.to)]
 const title = (way, lang) => cities(way).map(c => A[c][lang]).join(' → ')
 const titleHtml = (way, lang) => cities(way).map(c => `${esc(A[c][lang])} <small>${c}</small>`).join(' → ')
 
+// 그 편이 얼마나 오래된 자료인지. 이틀 안에 확인된 편과 '5일 전 마지막'처럼 오래된 편을 눈으로 가른다.
+const ageTag = (at, lang, now) => {
+  const t = T[lang], h = Math.max(0, (now - at) / HOUR)
+  return h <= 48 ? `<em class="age">${t.recent}</em>` : `<em class="age old">${t.lastDays(Math.max(2, Math.round(h / 24)))}</em>`
+}
 function proof(l, lang, now) {
   const t = T[lang], who = airlines[l.airline]?.[lang] || l.airline, ago = relTag(l.at, now, WORDS[lang])
   const what = l.proof === 'seen' ? t.seen : l.to === 'HKG' ? t.arrive : l.from === 'HKG' ? t.depart : t.via
-  return `<span>${esc(who)}${l.proof === 'seen' ? '' : ` ${esc(l.flight)}`}, ${ago} ${what}${l.late >= CONFIG.lateMinutes ? `. <b>${t.late(l.late)}</b>` : ''}</span>`
+  return `<span>${esc(who)}${l.proof === 'seen' ? '' : ` ${esc(l.flight)}`}, ${ago} ${what}${l.late >= CONFIG.lateMinutes ? `. <b>${t.late(l.late)}</b>` : ''}${ageTag(l.at, lang, now)}</span>`
 }
 const item = (way, lang, now, extra = '', no = '', hops = '') => `<li${no}>${hops && `<em class="hop">${hops}</em>`}<strong>${titleHtml(way, lang)}</strong>${way.map(l => proof(l, lang, now)).join('')}${extra}</li>`
 
@@ -97,8 +107,8 @@ function picker({ name, label, ask, value, shown, groups, find }) {
   return `<div class="field"><span id="${name}-label">${label}</span><input type="hidden" id="${name}" name="${name}" value="${esc(value)}"><details class="pick" id="pick-${name}" name="pick"><summary aria-labelledby="${name}-label ${name}-shown"><span id="${name}-shown"${shown ? '' : ' class="ask"'}>${esc(shown || ask)}</span></summary><div class="menu">${find ? `<input type="search" id="q" name="q" maxlength="60" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" placeholder="${find}" aria-label="${find}">` : ''}<ul>${menu}</ul></div></details></div>`
 }
 // 고르면 바로 결과로 간다. 있는 나라는 이 기기에만 적어 둔다. 자바스크립트가 꺼져 있으면 목록의 단추가 그대로 양식을 보낸다.
-const PICK_JS = lang => `{const $=i=>document.getElementById(i),f=document.querySelector('.find'),a=$('from'),b=$('to'),q=$('q'),L=q.nextElementSibling,all=L.innerHTML;let k=0;q.removeAttribute('name');
-const show=(n,v,t)=>{$(n).value=v;const s=$(n+'-shown');s.textContent=t;s.className='';$('pick-'+n).open=false},url=()=>'/${lang}/ways?'+new URLSearchParams([['from',a.value],['to',b.value]].filter(x=>x[1])),go=()=>{if(b.value&&!a.value){$('pick-from').open=true;$('pick-from').scrollIntoView({block:'center'});return}location.href=url()};
+const PICK_JS = (lang, days) => `{const $=i=>document.getElementById(i),f=document.querySelector('.find'),a=$('from'),b=$('to'),q=$('q'),L=q.nextElementSibling,all=L.innerHTML;let k=0;q.removeAttribute('name');
+const show=(n,v,t)=>{$(n).value=v;const s=$(n+'-shown');s.textContent=t;s.className='';$('pick-'+n).open=false},url=()=>'/${lang}/ways?'+new URLSearchParams([['from',a.value],['to',b.value]${days === DEFAULT_DAYS ? '' : `,['days','${days}']`}].filter(x=>x[1])),go=()=>{if(b.value&&!a.value){$('pick-from').open=true;$('pick-from').scrollIntoView({block:'center'});return}location.href=url()};
 const was=['from','to'].map(n=>[n,$(n).value,$(n+'-shown').textContent,$(n+'-shown').className]);addEventListener('pageshow',e=>{if(e.persisted)was.forEach(([n,v,t,c])=>{$(n).value=v;$(n+'-shown').textContent=t;$(n+'-shown').className=c})});
 try{const s=!a.value&&localStorage.mesafeMe,o=s&&[...f.querySelectorAll('button[name=from]')].find(o=>o.value===s);if(o){show('from',s,o.dataset.n);location.replace(url())}}catch{}
 f.addEventListener('click',e=>{const o=e.target.closest('button[name]');if(!o)return;e.preventDefault();show(o.name,o.value,o.dataset.n);if(o.name==='from')try{localStorage.mesafeMe=o.value}catch{}go()});
@@ -109,23 +119,30 @@ document.addEventListener('click',e=>{if(!e.target.closest('.pick'))document.que
 // 이웃 나라를 거치는 길도 똑같이 경유 횟수로 적는다. 이웃 나라까지 뜬 비행기가 없으면 육로로 시작한다.
 const total = o => (o.air.length ? o.onward.length : o.onward.length - 1), hopsText = (o, t) => (o.air.length ? t.hops(total(o)) : t.byRoad(t.hops(total(o))))
 // 가장 적게 갈아타는 길. 확인된 길이 없으면 빈 글자다.
-function reach({ from, to, lang, legs, now, levels, notices }) {
-  const t = T[lang], w = findWays({ from, to, legs, now, levels }); if (w.direct.length) return t.hops(0); if (w.stops.length) return t.hops(1)
-  const [out] = waysOut({ from, to, legs, now, levels, notices }).sort((a, b) => total(a) - total(b)); return out ? hopsText(out, t) : ''
+function reach({ from, to, lang, legs, now, levels, notices, hours }) {
+  const t = T[lang], w = findWays({ from, to, legs, now, levels, hours }); if (w.direct.length) return t.hops(0); if (w.stops.length) return t.hops(1)
+  const [out] = waysOut({ from, to, legs, now, levels, notices, hours }).sort((a, b) => total(a) - total(b)); return out ? hopsText(out, t) : ''
 }
 const grouped = (items, t) => { const order = [0, 1, 2, 3].flatMap(n => [t.hops(n), t.byRoad(t.hops(n))]); return [...new Set(items.map(i => i.mark))].sort((a, b) => order.indexOf(a) - order.indexOf(b)).map(k => [k, items.filter(i => i.mark === k)]) }
 const reachList = (items, t, link) => `<dl class="reach">${grouped(items, t).map(([k, l]) => `<dt>${k}</dt><dd class="go">${l.map(i => `<a href="${link(i)}">${esc(i.label)}</a>`).join('')}</dd>`).join('')}</dl>`
 
-function renderWays({ lang, siteUrl, legs, checkedAt, now, levels = {}, notices = [], from, to, botName }) {
+function renderWays({ lang, siteUrl, legs, checkedAt, now, levels = {}, notices = [], from, to, days: rawDays, botName }) {
   const t = T[lang], me = REGION.includes(from) ? from : '', goal = resolve(to, lang), known = fresh(checkedAt, now), raw = String(to || '').trim().slice(0, 60), typed = { near: t.near, country: goal.label, airport: `${goal.label} ${goal.airports?.[0]}` }[goal.kind] || raw
+  const days = daysOf(rawDays), hours = days * 24, maxDay = Math.max(...DAYS)
+  // 기간을 바꿔도 고른 나라와 목적지는 그대로 둔다
+  const segHref = d => { const q = [['from', me], ['to', raw], ['days', String(d)]].filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&'); return `/${lang}/ways${q ? `?${q}` : ''}` }
+  const seg = `<nav class="seg" aria-label="${t.period}">${DAYS.map(d => `<a href="${esc(segHref(d))}"${d === days ? ' aria-current="page"' : ''}>${t.dayLabel(d)}</a>`).join('')}</nav>`
+  const widen = days < maxDay ? `<a href="${esc(segHref(maxDay))}">${t.widen}</a>` : ''
+  // 기본이 아닌 기간이면 다른 링크에도 기간을 같이 넘긴다
+  const keepDays = days === DEFAULT_DAYS ? '' : `&amp;days=${days}`
   const sorted = [...REGION].sort((a, b) => nation(a, lang).localeCompare(nation(b, lang), lang))
   // 길이 확인된 곳은 표시만 한다. 위로 올리면 나머지는 못 간다는 뜻으로 읽힌다.
-  const data = { legs, now, levels, notices }, hopsOf = o => hopsText(o, t), mark = c => (!me || !known || c === me || c === 'near' ? '' : reach({ from: me, to: c, lang, ...data }))
+  const data = { legs, now, levels, notices, hours }, hopsOf = o => hopsText(o, t), mark = c => (!me || !known || c === me || c === 'near' ? '' : reach({ from: me, to: c, lang, ...data }))
   const wanted = CONFIG.suggest.map(g => ({ title: g.title[lang], items: g.to.map(c => (c === 'near' ? { value: c, label: t.near, sub: t.nearSub } : { ...country(c, lang), mark: mark(c) })) }))
-  const form = `<form class="find" action="/${lang}/ways"><button class="trap" tabindex="-1" aria-hidden="true"></button>
+  const form = `<form class="find" action="/${lang}/ways"><button class="trap" tabindex="-1" aria-hidden="true"></button>${days === DEFAULT_DAYS ? '' : `<input type="hidden" name="days" value="${days}">`}
 ${picker({ name: 'from', label: t.from, ask: t.fromPick, value: me, shown: me && nation(me, lang), groups: [{ items: sorted.map(c => country(c, lang)) }] })}
 ${picker({ name: 'to', label: t.to, ask: t.toPick, value: goal.kind === 'none' ? '' : raw, shown: typed, groups: wanted, find: t.find })}</form>
-<script>${PICK_JS(lang)}</script>`
+<script>${PICK_JS(lang, days)}</script>`
   // 화면에 적는 차례대로 번호를 매기고, 지도에도 같은 번호를 쓴다. 길이 하나면 번호를 떼어 낸다.
   const drawn = [], no = way => ` %%${drawn.push(way)}%%`
   const numbered = html => html.replace(/<li %%(\d+)%%>/g, (_, k) => (drawn.length < 2 ? '<li>' : `<li data-w="${k}"${k === '1' ? ' class="on"' : ''}><button class="num" aria-pressed="${k === '1'}" aria-label="${t.onMap(k)}">${k}</button>`))
@@ -135,20 +152,20 @@ ${picker({ name: 'to', label: t.to, ask: t.toPick, value: goal.kind === 'none' ?
   const step = (head, html) => `<li><b>${head}</b>${html}</li>`
   const chain = outs => outs.map(o => { const joined = o.air.find(l => l.to === o.onward[0].from); return `<li${no([...(joined ? [joined] : []), ...o.onward])}><em class="hop">${hopsOf(o)}</em><h3>${esc(t.outTo(nation(o.to, lang)))}</h3><span>${t.level(levels[o.to])}</span><ol>${step(`${esc(nation(me, lang))} → ${esc(nation(o.to, lang))}`, `${o.air.map(l => `<div><em>${t.plane}</em><strong>${titleHtml([l], lang)}</strong>${proof(l, lang, now)}</div>`).join('')}${o.land ? `<div><em>${t.road}</em>${roadHtml(o.land, lang)}</div>` : ''}`)}${step(titleHtml(o.onward, lang), `${o.air.length && !joined ? `<span>${esc(t.gap(A[o.air[0].to][lang], A[o.onward[0].from][lang]))}</span>` : ''}${o.onward.map(l => proof(l, lang, now)).join('')}`)}</ol></li>` }).join('')
   const borders = done => { const list = byLand({ from: me, levels, notices, now }).filter(n => !done.some(o => o.land?.to === n.to)), any = list.length || done.some(o => o.land); return `${list.length ? `<h2>${t.landH}</h2><ul class="ways">${list.map(n => `<li><strong>${esc(nation(n.to, lang))}</strong><span>${t.level(levels[n.to])}</span>${roadHtml(n, lang)}</li>`).join('')}</ul>` : ''}${any ? `<p>${t.landCheck}</p><p class="note">${t.landSource}</p>` : ''}` }
-  const nearby = (w, always) => (w.near.length || always ? `<h2>${t.nearH}</h2>${w.near.length ? list(w.near.map(l => [l]), { extra: level, map: always, hops: false }) : `<p>${t.nearNone}</p>`}` : '')
+  const nearby = (w, always) => (w.near.length || always ? `<h2>${t.nearH}</h2>${w.near.length ? list(w.near.map(l => [l]), { extra: level, map: always, hops: false }) : `<p>${t.nearNone}${widen ? ` ${widen}` : ''}</p>`}` : '')
   const answer = () => {
-    if (goal.kind === 'unknown') return `<p class="big">${t.noPlace(esc(typed))}</p>${goal.hints.length ? `<p class="go">${goal.hints.map(h => `<a href="/${lang}/ways?from=${me}&amp;to=${encodeURIComponent(h)}">${esc(h)}</a>`).join('')}</p>` : ''}`
+    if (goal.kind === 'unknown') return `<p class="big">${t.noPlace(esc(typed))}</p>${goal.hints.length ? `<p class="go">${goal.hints.map(h => `<a href="/${lang}/ways?from=${me}&amp;to=${encodeURIComponent(h)}${keepDays}">${esc(h)}</a>`).join('')}</p>` : ''}`
     if (!known) return `<p class="big">${t.stale}</p>`
-    const near = goal.kind === 'near', w = findWays({ from: me, to: near ? 'near' : goal.airports, legs, now, levels }), straight = [...w.direct, ...w.stops]
-    const outs = near || straight.length ? [] : waysOut({ from: me, to: goal.kind === 'country' ? land(goal.airports[0]) : goal.airports, legs, now, levels, notices }), used = new Set(outs.flatMap(o => o.air))
-    const main = near ? '' : !straight.length && !outs.length ? `<p class="big">${t.none}</p>` : `<h2>${t.routesH}</h2>${w.direct.length ? '' : `<p>${t.directNone}</p>`}${straight.length ? list(straight) : `<ul class="ways">${chain(outs)}</ul>`}`
-    const gone = w.cancelled.length ? `<h2>${t.cancelled}</h2><ul class="ways">${w.cancelled.map(l => `<li><strong>${titleHtml([l], lang)}</strong><span>${esc(airlines[l.airline]?.[lang] || l.airline)} ${esc(l.flight)}</span></li>`).join('')}</ul>` : ''
+    const near = goal.kind === 'near', w = findWays({ from: me, to: near ? 'near' : goal.airports, legs, now, levels, hours }), straight = [...w.direct, ...w.stops]
+    const outs = near || straight.length ? [] : waysOut({ from: me, to: goal.kind === 'country' ? land(goal.airports[0]) : goal.airports, legs, now, levels, notices, hours }), used = new Set(outs.flatMap(o => o.air))
+    const main = near ? '' : !straight.length && !outs.length ? `<p class="big">${t.none}</p>${widen ? `<p class="go">${widen}</p>` : ''}` : `<h2>${t.routesH}</h2>${w.direct.length ? '' : `<p>${t.directNone(days)}${widen ? ` ${widen}` : ''}</p>`}${straight.length ? list(straight) : `<ul class="ways">${chain(outs)}</ul>`}`
+    const gone = w.cancelled.length ? `<h2>${t.cancelled}</h2><ul class="ways">${w.cancelled.map(l => `<li><strong>${titleHtml([l], lang)}</strong><span>${esc(airlines[l.airline]?.[lang] || l.airline)} ${esc(l.flight)}, ${relTag(l.at, now, WORDS[lang])}</span></li>`).join('')}</ul>` : ''
     return `${CONFIG.thin.includes(me) ? `<p class="note">${esc(t.thin(nation(me, lang)))}</p>` : ''}${withMap(`${main}${nearby({ near: w.near.filter(l => !used.has(l)) }, near)}${near || !straight.length ? borders(outs) : ''}${gone}`)}`
   }
   // 어디로 갈지 모르면 지금 있는 나라만 골라도 갈 수 있는 곳이 나온다
-  const fromHere = () => { const ok = wanted.flatMap(g => g.items).filter(i => i.mark); return !known ? `<p class="big">${t.stale}</p>` : `${ok.length ? `<h2>${esc(t.fromHere(nation(me, lang)))}</h2>${reachList(ok, t, i => `/${lang}/ways?from=${me}&amp;to=${i.value}`)}` : ''}${withMap(`${nearby(findWays({ from: me, to: 'near', legs, now, levels }), true)}${borders([])}`)}` }
-  const start = () => { const ok = known ? sorted.map(c => ({ value: c, label: nation(c, lang), mark: reach({ from: c, to: 'KR', lang, ...data }) })).filter(i => i.mark) : []; return ok.length ? `<h2>${esc(t.open)}</h2>${reachList(ok, t, i => `/${lang}/ways?from=${i.value}&amp;to=KR`)}` : '' }
-  const body = `<h1>${t.title}</h1><p class="lead">${t.lead(CONFIG.windowHours)}</p>${form}${!me ? start() : goal.kind === 'none' ? fromHere() : answer()}
+  const fromHere = () => { const ok = wanted.flatMap(g => g.items).filter(i => i.mark); return !known ? `<p class="big">${t.stale}</p>` : `${ok.length ? `<h2>${esc(t.fromHere(nation(me, lang)))}</h2>${reachList(ok, t, i => `/${lang}/ways?from=${me}&amp;to=${i.value}${keepDays}`)}` : widen ? `<p class="go">${widen}</p>` : ''}${withMap(`${nearby(findWays({ from: me, to: 'near', legs, now, levels, hours }), true)}${borders([])}`)}` }
+  const start = () => { const ok = known ? sorted.map(c => ({ value: c, label: nation(c, lang), mark: reach({ from: c, to: 'KR', lang, ...data }) })).filter(i => i.mark) : []; return ok.length ? `<h2>${esc(t.open)}</h2>${reachList(ok, t, i => `/${lang}/ways?from=${i.value}&amp;to=KR${keepDays}`)}` : known && widen ? `<p class="go">${widen}</p>` : '' }
+  const body = `<h1>${t.title}</h1><p class="lead">${t.lead(days)}</p>${seg}${form}${!me ? start() : goal.kind === 'none' ? fromHere() : answer()}
 <h2>${t.before}</h2><ul class="checks">${t.checks.map(c => `<li>${c}</li>`).join('')}</ul><p class="go">${t.help}</p>
 <p class="note">${t.source(CONFIG.hongKong.credit, TABLE_PAGE)}</p><p class="go"><a data-ev="open_map" href="/map?lang=${lang}">${t.all}</a></p>`
   return layout({ lang, path: '/ways', title: `${t.title} | MESAFE`, desc: t.desc, siteUrl, body, fabs: { botName, way: '' } })
@@ -159,7 +176,8 @@ const ask = url => axios.get(url, { timeout: 20000, headers: { 'User-Agent': 'me
 const parseTable = csv => Object.fromEntries(String(csv).split(/\r?\n/).slice(1).map(r => r.split(',')).filter(r => r.length >= 5).map(r => [r[0], r[4].split('-')]))
 function createRoutes({ file, tableDir, get = ask, log = () => {}, clock = Date.now }) {
   let state = { legs: [], checkedAt: 0 }; const tables = new Map()
-  try { state = JSON.parse(fs.readFileSync(file, 'utf8')) } catch { /* 처음 켤 때는 없다 */ }
+  // 켜질 때 묵은 구간과 maxLegs 를 넘는 것을 덜어 낸다
+  try { const saved = JSON.parse(fs.readFileSync(file, 'utf8')); state = { legs: addLegs(saved.legs || [], [], clock()), checkedAt: saved.checkedAt || 0 } } catch { /* 처음 켤 때는 없다 */ }
   const save = legs => { const now = clock(); state = { legs: addLegs(state.legs, legs, now), checkedAt: now }; fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(`${file}.part`, JSON.stringify(state)); fs.renameSync(`${file}.part`, file) }
   // 항공사 노선표. 며칠 동안 다시 쓴다. 이름은 밖에서 온 글자라 세 글자인 것만 받는다.
   async function table(code) {
@@ -191,7 +209,7 @@ function createRoutes({ file, tableDir, get = ask, log = () => {}, clock = Date.
 const last = v => [].concat(v || '').filter(s => typeof s === 'string' && s.trim()).pop() || ''
 function mountWays(app, getState, { siteUrl }) {
   for (const lang of Object.keys(T)) {
-    app.get(`/${lang}/ways`, (req, res) => res.set('Cache-Control', 'public, max-age=120').type('html').send(renderWays({ lang, siteUrl, now: Date.now(), from: last(req.query.from), to: last(req.query.q) || last(req.query.to), ...getState() })))
+    app.get(`/${lang}/ways`, (req, res) => res.set('Cache-Control', 'public, max-age=120').type('html').send(renderWays({ lang, siteUrl, now: Date.now(), from: last(req.query.from), to: last(req.query.q) || last(req.query.to), days: req.query.days, ...getState() })))
     // 적는 동안 찾기. 적은 말은 저장하지 않는다.
     app.get(`/${lang}/places`, (req, res) => res.set({ 'Cache-Control': 'public, max-age=86400', 'X-Robots-Tag': 'noindex' }).type('html').send(rows(suggest(last(req.query.q), lang), 'to') || `<li class="none">${T[lang].noFound}</li>`))
   }

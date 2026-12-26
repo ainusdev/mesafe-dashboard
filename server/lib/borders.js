@@ -48,11 +48,11 @@ function byLand({ from, levels, notices, now, pairs = PAIRS }) {
   return neighbours(from, pairs).filter(n => calmer(from, levels)(n.to)).map(n => ({ ...n, ...statusOf(from, n.to, notices, pairs, now) })).sort((a, b) => RANK[a.state] - RANK[b.state] || levels[a.to] - levels[b.to])
 }
 // 이웃 나라로 나간 다음 목적지까지 실제로 뜬 비행기가 이어지는 길. 이웃 나라까지는 비행기, 육로, 또는 둘 다.
-function waysOut({ from, to, legs, now, levels = {}, notices = [], pairs = PAIRS }) {
+function waysOut({ from, to, legs, now, levels = {}, notices = [], pairs = PAIRS, hours }) {
   const goal = new Set(Array.isArray(to) ? to.map(land) : [to]), roads = byLand({ from, levels, notices, now, pairs }).filter(n => n.state !== 'closed')
-  const flights = findWays({ from, to: 'near', legs, now, levels }).near.filter(l => calmer(from, levels)(land(l.to)))
+  const flights = findWays({ from, to: 'near', legs, now, levels, hours }).near.filter(l => calmer(from, levels)(land(l.to)))
   return [...new Set([...roads.map(n => n.to), ...flights.map(l => land(l.to))])].filter(iso => !goal.has(iso)).flatMap(iso => {
-    const air = flights.filter(l => land(l.to) === iso), w = findWays({ from: iso, to, legs, now, levels }), next = [...w.direct, ...w.stops].filter(way => way.every(l => land(l.to) !== from))
+    const air = flights.filter(l => land(l.to) === iso), w = findWays({ from: iso, to, legs, now, levels, hours }), next = [...w.direct, ...w.stops].filter(way => way.every(l => land(l.to) !== from))
     const onward = next.find(way => air.some(l => l.to === way[0].from)) || next[0]
     return onward ? [{ to: iso, air, land: roads.find(n => n.to === iso) || null, onward }] : []
   }).sort((a, b) => !!b.air.length - !!a.air.length || a.onward.length - b.onward.length || RANK[a.land?.state || 'unknown'] - RANK[b.land?.state || 'unknown'] || levels[a.to] - levels[b.to])

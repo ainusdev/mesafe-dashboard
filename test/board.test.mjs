@@ -34,3 +34,6 @@ test('PC 에서는 첫 화면이 지도와 상황판으로 나란히 서고, 아
   assert.match(html, /href="\/ko\/board">큰 화면 현황판</); assert.match(css, /@media\(min-width:1100px\)\{[^@]*grid-template-columns/); assert.match(css, /@media\(min-width:3400px\)\{:root\{--z:/); assert.doesNotMatch(css.replace(/--vh:[^;}]*/g, ''), /\d(?:vh)\b/, '확대해도 맞게 --vh 만 쓴다')
   assert.match(renderCountry({ country: COUNTRIES[0], lang: 'ko', fires: [], airports: [], checkedAt: 0, now: NOW, siteUrl: 'https://m.test', osint: { official: [], reports: [] } }), /<div class="cols"><section>/)
 })
+test('현황판 길 안내는 기본 기간(7일)을 적고, 48시간을 말하지 않는다', () => {
+  const html = board(); assert.match(html, /최근 7일 동안 뜬 비행기와 국경 자료 기준/); assert.doesNotMatch(html, /48시간/)
+})
