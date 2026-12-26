@@ -15,3 +15,6 @@ server/flights.csv
 
 # 텔레그램 구독자 (개인정보)
 server/state/
+
+# 배포 중에 만드는 화면
+dist.*/

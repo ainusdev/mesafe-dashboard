@@ -9,9 +9,9 @@ const require = createRequire(new URL('../server/server.js', import.meta.url))
 const express = require('express')
 const { mountWeb } = require('./lib/web.js')
 
-async function get(dir, url, use) {
+async function get(dir, url, use, opts) {
   const app = express()
-  mountWeb(app, dir)
+  mountWeb(app, dir, opts)
   app.get('/', (_q, r) => r.json({ api: true }))
   app.get('/health', (_q, r) => r.json({ status: 'ok' }))
   const s = app.listen(0, '127.0.0.1')
@@ -32,4 +32,9 @@ test('화면 폴더가 없으면 예전처럼 자료만 보낸다', async () => 
 })
 test('점으로 시작하는 파일은 내보내지 않는다', async () => {
   await get(dir, '/.env', (r, b) => { assert.equal(r.status, 404); assert.doesNotMatch(b, /SECRET/) })
+})
+
+test('지도 주소를 정하면 지도는 그 주소에만 있고 첫 주소는 비워 둔다', async () => {
+  await get(dir, '/map', (r, b) => assert.match(b, /MESAFE/), { mapPath: '/map' })
+  await get(dir, '/', (r, b) => assert.equal(JSON.parse(b).api, true), { mapPath: '/map' })
 })

@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
-const { countryOf, renderCountry, renderIndex, summarize, sitemap, COUNTRIES } = createRequire(import.meta.url)('../server/lib/pages.js')
+const { countryOf, renderCountry, renderIndex, summarize, sitemap, COUNTRIES, summaryText, renderInfo, mountPages } = createRequire(import.meta.url)('../server/lib/pages.js')
 const NOW = Date.UTC(2026, 11, 26, 12), H = 3600_000, SITE = 'https://mesafe.ainus.dev'
 const SA = COUNTRIES.find(c => c.iso === 'SA')
 const fire = (lon, lat, h = 1, frp = 50) => ({ coords: [lon, lat], frp, acqTimestamp: NOW - h * H })
@@ -69,4 +69,35 @@ test('봇이 켜져 있을 때만 텔레그램 알림 버튼을 보여 준다', 
   assert.match(page({ botName: 'mesafe_bot' }), /https:\/\/t\.me\/mesafe_bot\?start=SA"/)
   assert.doesNotMatch(page(), /t\.me/)
   assert.match(renderIndex({ lang: 'ko', siteUrl: SITE, botName: 'mesafe_bot' }), /https:\/\/t\.me\/mesafe_bot"/)
+})
+const OS = { official: [{ level: 'official', iso: 'SA', title: 'Saudi Arabia - Level 3: Reconsider Travel', url: 'https://travel.state.gov/x', source: 'US Department of State', at: NOW }], reports: [{ level: 'reported', title: 'Port <closed> in Jeddah', url: 'https://a.net/1', source: 'reuters.com', outlets: 1, at: NOW, isos: ['SA'] }, { level: 'rumor', title: 'Loud bang', url: 'https://b.net/1', source: 'b.net', outlets: 1, at: NOW, isos: ['SA'] }], officialAt: NOW, reportsAt: NOW }
+test('단체방에 붙일 요약에는 실제 숫자와 주소가 있고 루머 제목은 넣지 않는다', () => {
+  const s = summaryText({ country: SA, lang: 'ko', state: { fires: [], firesCheckedAt: NOW, osint: OS }, now: NOW, siteUrl: SITE })
+  assert.match(s, /12\/26 21시/); assert.match(s, /언론 보도 1건, 루머 1건/); assert.match(s, /Port <closed> in Jeddah \(reuters\.com\)/)
+  assert.doesNotMatch(s, /Loud bang/); assert.match(s, /공식 경보가 아닙니다/); assert.ok(s.endsWith(`${SITE}/ko/saudi-arabia`))
+  const dark = summaryText({ country: SA, lang: 'ko', state: { fires: [], firesCheckedAt: null, osint: { ...OS, officialAt: null, reportsAt: null } }, now: NOW, siteUrl: SITE })
+  assert.match(dark, /확인 안 됨/); assert.doesNotMatch(dark, /0건|Port/)
+})
+test('나눈 링크의 미리보기에 실제 숫자가 나오고, 모르면 숫자를 쓰지 않는다', () => {
+  const html = page({ lang: 'ko', osint: OS })
+  assert.match(html, /og:title" content="사우디아라비아: 언론 보도 1건, 루머 1건/); assert.match(html, /data-ev="share"/); assert.match(html, /Port &lt;closed&gt;/)
+  assert.doesNotMatch(page({ lang: 'ko', osint: { ...OS, reportsAt: null } }), /og:title" content="[^"]*0건/)
+})
+test('글 페이지에 집계, 후원, 소개, 개인정보 안내가 있다', () => {
+  const html = page({ osint: OS })
+  for (const re of [/G-671RH29K1V/, /cloudflareinsights/, /buymeacoffee\.com\/ainus/, /href="\/en\/about"/, /href="\/en\/privacy"/, /href="\/map"/]) assert.match(html, re)
+  assert.ok(html.indexOf('buymeacoffee') > html.indexOf('Loud bang'), '후원은 맨 아래')
+  for (const l of ['en', 'ko']) for (const k of ['about', 'privacy']) assert.match(renderInfo({ lang: l, key: k, siteUrl: SITE }), /<h1>/)
+  for (const u of ['/map', '/ko/about', '/en/privacy']) assert.ok(sitemap(SITE).includes(`<loc>${SITE}${u}</loc>`), u)
+})
+test('첫 주소는 쓰는 말에 맞는 상황판으로 간다', async () => {
+  const express = createRequire(new URL('../server/lib/pages.js', import.meta.url))('express'), app = express()
+  mountPages(app, () => ({ fires: [], airports: [], firesCheckedAt: null, osint: OS }), { siteUrl: SITE })
+  const s = app.listen(0, '127.0.0.1'); await new Promise(r => s.once('listening', r))
+  try {
+    for (const [al, to] of [['ko-KR,ko;q=0.9,en;q=0.8', '/ko'], ['ar-SA,en;q=0.5', '/en'], ['', '/en']]) {
+      const r = await fetch(`http://127.0.0.1:${s.address().port}/`, { redirect: 'manual', headers: { 'accept-language': al } })
+      assert.equal(r.status, 302); assert.equal(r.headers.get('location'), to)
+    }
+  } finally { s.close() }
 })

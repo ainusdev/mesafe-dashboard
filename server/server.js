@@ -40,10 +40,10 @@ const io = new Server(server, {
 app.disable('x-powered-by')
 app.use(cors())
 app.use(express.json())
-mountWeb(app, process.env.WEB_DIR)
+mountWeb(app, process.env.WEB_DIR, { mapPath: process.env.SITE_URL ? '/map' : undefined })
 // 나라별 글 페이지와 사이트맵 — SITE_URL 이 있을 때만
 if (process.env.SITE_URL) {
-  mountPages(app, iso => ({ fires: fireData, airports: airportData, firesCheckedAt, osint: osintFor(iso), botName: telegramBot?.name }), { siteUrl: process.env.SITE_URL, coffeeUrl: process.env.COFFEE_URL })
+  mountPages(app, iso => ({ fires: fireData, airports: airportData, firesCheckedAt, osint: osintFor(iso), botName: telegramBot?.name }), { siteUrl: process.env.SITE_URL })
 }
 
 const PORT = process.env.PORT || 3001

@@ -1,0 +1,38 @@
+// 소개와 개인정보 안내. 하는 일이 바뀌면 이 글도 같이 고친다.
+const SITE = require('../data/site.json')
+const contact = t => `<p><a href="${SITE.contactUrl}" rel="noopener">${t}</a></p>`
+
+module.exports = {
+  about: {
+    en: { title: 'About MESAFE', desc: 'Who runs MESAFE, where the information comes from, and how we label official notices, news and rumors.', body: `
+<p>MESAFE is a free site about safety in the Middle East, made by AINUS (ainus.dev). It gathers public information in one place so that you can check it quickly and calmly.</p>
+<h2>Where it comes from</h2><ul><li>Official notices: US Department of State and UK Foreign, Commonwealth & Development Office travel advice</li><li>News links: <a href="https://www.gdeltproject.org/" rel="noopener">GDELT Project</a></li><li>Heat spots: <a href="https://www.earthdata.nasa.gov/data/tools/firms" rel="noopener">NASA FIRMS</a></li><li>Airports: <a href="https://ourairports.com/" rel="noopener">OurAirports</a></li></ul>
+<h2>How we label it</h2><ul><li><strong>OFFICIAL</strong>: published by a government.</li><li><strong>REPORTED</strong>: a known news outlet, or three or more sites that wrote their own version. Copies of one story count once.</li><li><strong>RUMOR</strong>: everything else. Nobody has confirmed it.</li></ul><p>A program does this by looking at who published the story. REPORTED does not mean that we checked that it is true.</p>
+<h2>What we cannot do</h2><p>We are not an official warning system. Information can be late, incomplete or wrong. When we cannot get data we write "not confirmed" instead of zero. In danger, follow local authorities and your embassy.</p>
+<h2>Money</h2><p>The site is free. It is paid for by its maker and by donations. There are no ads now.</p>
+<h2>Found a mistake?</h2>${contact('Tell us here')}` },
+    ko: { title: 'MESAFE 소개', desc: 'MESAFE를 누가 만들고, 정보가 어디서 오며, 공식 안내와 보도와 루머를 어떻게 나누는지 알려 드립니다.', body: `
+<p>MESAFE는 AINUS(ainus.dev)가 만든 무료 중동 안전 정보 사이트입니다. 흩어진 공개 정보를 한곳에 모아 빠르고 차분하게 확인하도록 돕습니다.</p>
+<h2>정보가 오는 곳</h2><ul><li>공식 안내: 미국 국무부, 영국 외무부 여행 안내</li><li>뉴스 링크: <a href="https://www.gdeltproject.org/" rel="noopener">GDELT Project</a></li><li>열점: <a href="https://www.earthdata.nasa.gov/data/tools/firms" rel="noopener">NASA FIRMS</a></li><li>공항: <a href="https://ourairports.com/" rel="noopener">OurAirports</a></li></ul>
+<h2>등급을 나누는 방법</h2><ul><li><strong>공식</strong>: 정부가 낸 안내입니다.</li><li><strong>언론 보도</strong>: 알려진 언론사의 글이거나, 서로 다른 사이트 세 곳 이상이 각자 쓴 소식입니다. 같은 글을 옮긴 곳은 한 곳으로 셉니다.</li><li><strong>루머</strong>: 그 밖의 모든 소식입니다. 아무도 확인하지 않았습니다.</li></ul><p>누가 전했는지를 보고 프로그램이 나눕니다. '언론 보도'는 저희가 사실을 확인했다는 뜻이 아닙니다.</p>
+<h2>할 수 없는 것</h2><p>공식 경보가 아닙니다. 정보가 늦거나 빠지거나 틀릴 수 있습니다. 자료를 받지 못하면 0이 아니라 '확인 안 됨'이라고 적습니다. 위험할 때는 현지 당국과 대사관의 안내를 따르세요.</p>
+<h2>운영비</h2><p>이용은 무료입니다. 만든 사람의 돈과 후원으로 운영합니다. 지금은 광고가 없습니다.</p>
+<h2>틀린 내용을 찾으셨나요?</h2>${contact('여기로 알려 주세요')}` },
+  },
+  privacy: {
+    en: { title: 'Privacy', desc: 'What MESAFE stores about visitors and Telegram bot users, and how to delete it.', body: `
+<p>Last updated: 26 December 2026</p>
+<h2>Website</h2><ul><li>No sign-up. We do not ask for your name or location.</li><li>Google Analytics counts visits and button taps and uses cookies. In the European Economic Area, the UK and Switzerland its cookies are off.</li><li>Cloudflare delivers the site and counts visits, so it handles your IP address.</li><li>The map page loads map images from Mapbox.</li></ul>
+<h2>Telegram bot</h2><p>We store your chat number, language, chosen countries and chosen kinds of news, only to send your alerts. Send /stop to delete them at once.</p>
+<h2>Donations</h2><p>Donations are handled by Buy Me a Coffee. We never see your card number.</p>
+<h2>Ads</h2><p>There are no ads now. We will update this page before showing any.</p>
+<h2>Questions</h2>${contact('Contact us')}` },
+    ko: { title: '개인정보 안내', desc: 'MESAFE가 방문자와 텔레그램 봇 이용자에 대해 무엇을 저장하고 어떻게 지우는지 알려 드립니다.', body: `
+<p>마지막으로 고친 날: 2026년 12월 26일</p>
+<h2>사이트</h2><ul><li>회원 가입이 없습니다. 이름이나 위치를 묻지 않습니다.</li><li>Google Analytics로 방문 수와 버튼 누름을 셉니다. 이때 쿠키를 씁니다. 유럽경제지역, 영국, 스위스에서는 쿠키를 끕니다.</li><li>Cloudflare가 사이트를 전달하고 방문 수를 세므로 IP 주소를 처리합니다.</li><li>지도 화면은 Mapbox에서 지도 그림을 받아 옵니다.</li></ul>
+<h2>텔레그램 봇</h2><p>알림을 보내기 위해 대화방 번호, 언어, 고른 나라와 소식 종류만 저장합니다. /stop 을 보내면 바로 지웁니다.</p>
+<h2>후원</h2><p>후원 결제는 Buy Me a Coffee가 처리합니다. 저희는 카드 번호를 볼 수 없습니다.</p>
+<h2>광고</h2><p>지금은 광고가 없습니다. 광고를 넣기 전에 이 글을 먼저 고칩니다.</p>
+<h2>문의</h2>${contact('문의하기')}` },
+  },
+}
