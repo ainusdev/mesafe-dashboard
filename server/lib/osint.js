@@ -57,11 +57,13 @@ function labelReports(articles, now) {
 const forCountry = (items, iso) => items.filter(i => i.isos.includes(iso))
 
 const unxml = s => s.replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&#0?39;/g, "'").trim()
+// 시각 없이 날짜만 오는 공지라 UTC 자정으로 읽고, 화면에도 날짜만 적는다
+const day = s => Date.parse(`${s.replace(/\s+\d\d:\d\d.*$/, '')} 00:00:00 GMT`)
 function parseUs(xml) {
   return [...String(xml).matchAll(/<item>([\s\S]*?)<\/item>/g)].flatMap(([, i]) => {
     const get = tag => unxml(i.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`))?.[1] || '')
     const title = get('title'), c = COUNTRIES.find(x => title.startsWith(`${x.name.en} - `)), url = get('link')
-    return c && url.startsWith('https://travel.state.gov/') ? [{ level: 'official', iso: c.iso, title, url, source: 'US Department of State', at: Date.parse(get('pubDate')) }] : []
+    return c && url.startsWith('https://travel.state.gov/') ? [{ level: 'official', iso: c.iso, title, url, source: 'US Department of State', at: day(get('pubDate')), dateOnly: true }] : []
   })
 }
 function parseUk(iso, slug, d) {
@@ -70,7 +72,7 @@ function parseUk(iso, slug, d) {
   return { level: 'official', iso, title, url: `https://www.gov.uk/foreign-travel-advice/${slug}`, source: 'UK FCDO', at: Date.parse(d.public_updated_at) }
 }
 
-const row = (i, t) => `<li style="margin:12px 0"><span style="background:${COLOR[i.level]};font-weight:700;font-size:.8rem;padding:2px 8px;border-radius:4px">${t[i.level]}</span> <a href="${esc(i.url)}" rel="noopener nofollow">${esc(i.title)}</a><br><span class="muted">${esc(i.source)}${i.outlets > 1 ? ` (${t.outlets(i.outlets)})` : ''}${i.at ? ` · ${new Date(i.at).toISOString().slice(0, 16).replace('T', ' ')} UTC` : ''}</span></li>`
+const row = (i, t) => `<li style="margin:12px 0"><span style="background:${COLOR[i.level]};font-weight:700;font-size:.8rem;padding:2px 8px;border-radius:4px">${t[i.level]}</span> <a href="${esc(i.url)}" rel="noopener nofollow">${esc(i.title)}</a><br><span class="muted">${esc(i.source)}${i.outlets > 1 ? ` (${t.outlets(i.outlets)})` : ''}${i.at ? ` · ${new Date(i.at).toISOString().slice(0, i.dateOnly ? 10 : 16).replace('T', ' ')}${i.dateOnly ? '' : ' UTC'}` : ''}</span></li>`
 function renderOsint({ lang, official, reports, officialAt, reportsAt, now }) {
   const t = T[lang], ok = (at, max) => at && now - at <= max
   const part = (fresh, items, unknown, none) => !fresh ? `<p>${unknown}</p>` : items.length ? `<ul style="list-style:none;padding:0">${items.map(i => row(i, t)).join('')}</ul>` : `<p>${none}</p>`

@@ -45,3 +45,8 @@ test('못 받은 자료는 없다고 하지 않고 확인 안 됨이라고 한�
   const html = renderOsint({ lang: 'ko', official: [], reports: [], officialAt: null, reportsAt: null, now: NOW })
   assert.equal(html.match(/확인 안 됨/g).length, 2)
 })
+test('날짜만 있는 공지는 컴퓨터 시간대와 상관없이 그 날짜 그대로 보여 준다', () => {
+  const [us] = parseUs('<item><title>Iraq - Level 4: Do Not Travel</title><pubDate>Fri, 23 Oct 2026</pubDate><link>https://travel.state.gov/x.html</link></item>')
+  const html = renderOsint({ lang: 'en', official: [us], reports: [], officialAt: NOW, reportsAt: NOW, now: NOW })
+  assert.match(html, /2026-10-23/); assert.doesNotMatch(html, /2026-10-2[24]|2026-10-23 \d/)
+})
