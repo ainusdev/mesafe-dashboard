@@ -65,3 +65,11 @@ test('보낸 사람은 비밀 주소에서 결과와 이유를 보고, 다시 �
 test('이슈에는 팩트 체크 뒤에만 반영하라고 적고, 결과 주소는 적지 않는다', () => {
   const b = issueOf({ id: 'secret-secret-secret', text: 'x', page: '', at: '' }, SITE).body; assert.match(b, /팩트 체크/); assert.match(b, /답변:/); assert.doesNotMatch(b, /secret/)
 })
+test('보낸 적이 없는 사람에게는 지난번 글 링크를 보여 주지 않는다', async () => {
+  const f = await open()
+  try {
+    const js = (await (await f.get('/ko/tell')).text()).match(/<script>(try\{const i=localStorage[\s\S]*?)<\/script>/)[1]
+    const run = store => { const last = { hidden: true }; new Function('localStorage', 'last', js)(store, last); return last }
+    assert.equal(run({}).hidden, true); assert.equal(run({ mesafeTell: 'abcdefghij0123456789' }).href, '/ko/tell/abcdefghij0123456789')
+  } finally { f.close() }
+})
