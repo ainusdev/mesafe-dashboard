@@ -1,4 +1,7 @@
 // 오신트 — 정부 안내(official) · 언론 보도(reported) · 루머(rumor)를 나눈다. 판정은 순수 함수, 기준은 data/osint.json.
+const fs = require('fs')
+const path = require('path')
+const zlib = require('zlib')
 const axios = require('axios')
 const CONFIG = require('../data/osint.json')
 const COUNTRIES = require('../data/countries.json')
@@ -10,15 +13,15 @@ const UK_SLUG = iso => COUNTRIES.find(c => c.iso === iso)?.slug
 const T = {
   en: {
     h: 'Official notices and reports', official: 'OFFICIAL', reported: 'REPORTED', rumor: 'RUMOR · UNCONFIRMED',
-    rule: n => `OFFICIAL is a government notice. REPORTED is a known news outlet, or ${n} or more separate sites. RUMOR is anything else: nobody has confirmed it. We link to sources and do not verify them ourselves.`,
+    rule: n => `OFFICIAL is a government notice. REPORTED is a known news outlet, or ${n} or more separate sites with their own wording; copies of one story count once. RUMOR is anything else: nobody has confirmed it. We link to sources and do not verify them ourselves.`,
     offUnknown: 'Official notices: not confirmed. The government feeds have not answered recently.', repUnknown: 'News and rumors: not confirmed. The news feed has not answered recently.',
-    offNone: 'No official notices found.', repNone: 'No reports found in the last 24 hours.', outlets: n => `${n} sites`,
+    offNone: 'No official notices found.', repNone: 'No reports found in the last 24 hours.', outlets: n => `${n} sites`, state: 'state media',
   },
   ko: {
     h: '공식 안내와 소식', official: '공식 (OFFICIAL)', reported: '언론 보도', rumor: '루머 · 미확인',
-    rule: n => `공식은 정부가 낸 안내입니다. 언론 보도는 알려진 언론사나 서로 다른 사이트 ${n}곳 이상이 전한 소식입니다. 그 밖은 모두 루머이며 아무도 확인하지 않았습니다. 저희는 출처를 연결할 뿐 직접 확인하지 않습니다.`,
+    rule: n => `공식은 정부가 낸 안내입니다. 언론 보도는 알려진 언론사나 서로 다른 사이트 ${n}곳 이상이 각자 쓴 소식입니다. 같은 글을 옮긴 곳은 한 곳으로 셉니다. 그 밖은 모두 루머이며 아무도 확인하지 않았습니다. 저희는 출처를 연결할 뿐 직접 확인하지 않습니다.`,
     offUnknown: '공식 안내: 확인 안 됨. 정부 자료를 최근에 받지 못했습니다.', repUnknown: '소식과 루머: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.',
-    offNone: '찾은 공식 안내가 없습니다.', repNone: '최근 24시간 동안 찾은 소식이 없습니다.', outlets: n => `${n}곳`,
+    offNone: '찾은 공식 안내가 없습니다.', repNone: '최근 24시간 동안 찾은 소식이 없습니다.', outlets: n => `${n}곳`, state: '국영 매체',
   },
 }
 const COLOR = { official: '#86efac;color:#052e16', reported: '#93c5fd;color:#0b2545', rumor: '#fbbf24;color:#3b2500' }
@@ -27,7 +30,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const isFresh = (kind, at, now) => !!at && now - at <= FRESH[kind]
 const words = s => new Set(String(s).toLowerCase().match(/[a-z0-9]{3,}/g) || [])
 const host = d => String(d || '').toLowerCase().replace(/^www\./, '')
-const known = d => CONFIG.knownOutlets.some(k => host(d) === k || host(d).endsWith(`.${k}`))
+const listed = (list, d) => list.some(k => host(d) === k || host(d).endsWith(`.${k}`))
+const known = d => listed(CONFIG.knownOutlets, d)
 const seen = s => Date.parse(String(s).replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, '$1-$2-$3T$4:$5:$6Z'))
 
 function similar(a, b) {
@@ -50,10 +54,33 @@ function labelReports(articles, now) {
   }
   return groups.map(({ items }) => {
     const lead = items.find(i => known(i.domain)) || items[0]
-    const outlets = new Set(items.map(i => host(i.domain))).size
+    // 통신사 글을 그대로 실은 사이트들은 한 곳으로 센다 — 제목이 다른 글과 다른 사이트가 둘 다 여럿이어야 한다
+    const outlets = Math.min(new Set(items.map(i => host(i.domain))).size, new Set(items.map(i => [...words(i.title)].sort().join(' '))).size)
     const level = known(lead.domain) || outlets >= CONFIG.minOutlets ? 'reported' : 'rumor'
-    return { level, title: lead.title, url: lead.url, source: host(lead.domain), outlets, at: Math.max(...items.map(i => i.at)), isos: countriesIn(lead.title) }
+    return { level, title: lead.title, url: lead.url, source: host(lead.domain), state: listed(CONFIG.stateOutlets, lead.domain), outlets, at: Math.max(...items.map(i => i.at)), isos: countriesIn(lead.title) }
   }).sort((a, b) => b.at - a.at)
+}
+// 제목에 중동 나라와 안전 낱말이 함께 있는 글만 남긴다
+const spaced = s => ` ${String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `
+const decode = s => s.replace(/&#x([0-9a-f]{1,6});/gi, (_, h) => String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff))).replace(/&#(\d{1,7});/g, (_, d) => String.fromCodePoint(Math.min(+d, 0x10ffff))).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim()
+function parseGkg(tsv) {
+  return tsv.split('\n').flatMap(row => {
+    const c = row.split('\t'), title = decode(c[26]?.match(/<PAGE_TITLE>(.*?)<\/PAGE_TITLE>/)?.[1] || '')
+    if (!title || !/^\d{14}$/.test(c[1]) || !countriesIn(title).length || !CONFIG.safetyWords.some(w => spaced(title).includes(` ${w} `))) return []
+    return [{ title, url: c[4], domain: c[3], seendate: c[1].replace(/^(\d{8})(\d{6})$/, '$1T$2Z') }]
+  })
+}
+// 파일이 하나 든 zip 을 푼다
+function unzipFirst(buf) {
+  const b = Buffer.from(buf), end = b.lastIndexOf(Buffer.from([0x50, 0x4b, 5, 6]))
+  if (end < 0) throw new Error('not a zip file')
+  const dir = b.readUInt32LE(end + 16), size = b.readUInt32LE(dir + 20), at = b.readUInt32LE(dir + 42)
+  const start = at + 30 + b.readUInt16LE(at + 26) + b.readUInt16LE(at + 28), body = b.subarray(start, start + size)
+  return (b.readUInt16LE(dir + 10) === 0 ? body : zlib.inflateRawSync(body, { maxOutputLength: 200e6 })).toString('utf8')
+}
+function fileTimes(latest, hours) {
+  const t0 = Date.parse(latest.replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/, '$1-$2-$3T$4:$5:$6Z'))
+  return Array.from({ length: hours * 4 }, (_, i) => new Date(t0 - i * 900_000).toISOString().replace(/[-:T]/g, '').slice(0, 14))
 }
 const forCountry = (items, iso) => items.filter(i => i.isos.includes(iso))
 
@@ -73,7 +100,7 @@ function parseUk(iso, slug, d) {
   return { level: 'official', iso, title, url: `https://www.gov.uk/foreign-travel-advice/${slug}`, source: 'UK FCDO', at: Date.parse(d.public_updated_at) }
 }
 
-const row = (i, t) => `<li style="margin:12px 0"><span style="background:${COLOR[i.level]};font-weight:700;font-size:.8rem;padding:2px 8px;border-radius:4px">${t[i.level]}</span> <a href="${esc(i.url)}" rel="noopener nofollow">${esc(i.title)}</a><br><span class="muted">${esc(i.source)}${i.outlets > 1 ? ` (${t.outlets(i.outlets)})` : ''}${i.at ? ` · ${new Date(i.at).toISOString().slice(0, i.dateOnly ? 10 : 16).replace('T', ' ')}${i.dateOnly ? '' : ' UTC'}` : ''}</span></li>`
+const row = (i, t) => `<li style="margin:12px 0"><span style="background:${COLOR[i.level]};font-weight:700;font-size:.8rem;padding:2px 8px;border-radius:4px">${t[i.level]}</span> <a href="${esc(i.url)}" rel="noopener nofollow">${esc(i.title)}</a><br><span class="muted">${esc(i.source)}${i.state ? ` · ${t.state}` : ''}${i.outlets > 1 ? ` (${t.outlets(i.outlets)})` : ''}${i.at ? ` · ${new Date(i.at).toISOString().slice(0, i.dateOnly ? 10 : 16).replace('T', ' ')}${i.dateOnly ? '' : ' UTC'}` : ''}</span></li>`
 function renderOsint({ lang, official, reports, officialAt, reportsAt, now }) {
   const t = T[lang]
   const part = (fresh, items, unknown, none) => !fresh ? `<p>${unknown}</p>` : items.length ? `<ul style="list-style:none;padding:0">${items.map(i => row(i, t)).join('')}</ul>` : `<p>${none}</p>`
@@ -82,7 +109,7 @@ function renderOsint({ lang, official, reports, officialAt, reportsAt, now }) {
 
 // ─── 받아 오기 ───────────────────────────────────────────────────────────────
 const state = { official: [], reports: [], officialAt: null, reportsAt: null }
-const get = (url, params) => axios.get(url, { params, timeout: 30000, headers: { 'User-Agent': 'mesafe-dashboard' } }).then(r => r.data)
+const get = (url, params, responseType) => axios.get(url, { params, responseType, timeout: 30000, headers: { 'User-Agent': 'mesafe-dashboard' } }).then(r => r.data)
 
 async function fetchOfficial() {
   const jobs = [get('https://travel.state.gov/_res/rss/TAsTWs.xml').then(parseUs),
@@ -91,12 +118,29 @@ async function fetchOfficial() {
   if (items.length) Object.assign(state, { official: items, officialAt: Date.now() })
   return { items: items.length, failed: done.filter(r => r.status === 'rejected').length }
 }
+// GDELT 가 15분마다 공개하는 뉴스 파일. 검색 창구는 자주 막혀서 파일을 직접 읽고, 고른 글만 저장해 둔다.
+const GDELT = { list: 'https://data.gdeltproject.org/gdeltv2/lastupdate.txt', file: t => `https://storage.googleapis.com/data.gdeltproject.org/gdeltv2/${t}.gkg.csv.zip` }
+const STORE = path.join(__dirname, '..', 'cache', 'reports.json')
+let news = null // { files: [시각], articles: [...] }
+
 async function fetchReports() {
-  const d = await get('https://api.gdeltproject.org/api/v2/doc/doc', { query: CONFIG.gdeltQuery, mode: 'artlist', maxrecords: 250, format: 'json', timespan: '24h', sort: 'datedesc' })
-  if (!d || typeof d !== 'object') throw new Error('GDELT returned no JSON')
-  Object.assign(state, { reports: labelReports(d.articles || [], Date.now()), reportsAt: Date.now() })
-  return { items: state.reports.length }
+  if (!news) { try { news = JSON.parse(fs.readFileSync(STORE, 'utf8')) } catch { news = { files: [], articles: [] } } }
+  const latest = String(await get(GDELT.list)).match(/(\d{14})\.gkg\.csv\.zip/)?.[1]
+  if (!latest) throw new Error('GDELT file list not understood')
+  const times = fileTimes(latest, CONFIG.windowHours), todo = times.filter(t => !news.files.includes(t))
+  let failed = 0
+  for (let i = 0; i < todo.length; i += 4) {
+    const done = await Promise.allSettled(todo.slice(i, i + 4).map(async t => ({ t, found: parseGkg(unzipFirst(await get(GDELT.file(t), undefined, 'arraybuffer'))) })))
+    for (const d of done) d.status === 'fulfilled' ? (news.files.push(d.value.t), news.articles.push(...d.value.found)) : failed++
+  }
+  const now = Date.now(), oldest = times[times.length - 1]
+  news = { files: news.files.filter(t => t >= oldest), articles: [...new Map(news.articles.map(a => [a.url, a])).values()].filter(a => now - seen(a.seendate) <= REPORT_WINDOW) }
+  // 하루치의 대부분을 못 읽었으면 '소식 없음'이라고 말할 수 없다
+  if (news.files.length < times.length * 0.8) throw new Error(`GDELT files missing: ${times.length - news.files.length}/${times.length}`)
+  fs.mkdirSync(path.dirname(STORE), { recursive: true }); fs.writeFileSync(STORE, JSON.stringify(news))
+  Object.assign(state, { reports: labelReports(news.articles, now), reportsAt: now })
+  return { files: todo.length, failed, articles: news.articles.length, items: state.reports.length }
 }
 const osintFor = iso => ({ official: state.official.filter(i => i.iso === iso), reports: forCountry(state.reports, iso), officialAt: state.officialAt, reportsAt: state.reportsAt })
 
-module.exports = { LABELS: T, isFresh, similar, words, esc, snapshot: () => state, labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, fetchOfficial, fetchReports, osintFor }
+module.exports = { parseGkg, unzipFirst, fileTimes, LABELS: T, isFresh, similar, words, esc, snapshot: () => state, labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, fetchOfficial, fetchReports, osintFor }

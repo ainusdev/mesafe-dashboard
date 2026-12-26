@@ -1,6 +1,6 @@
 // 검색으로 들어오는 사람을 위한 나라별 글 페이지. 자료를 받아 HTML 을 돌려주는 순수 함수와 경로 연결만 둔다.
 const COUNTRIES = require('../data/countries.json')
-const { renderOsint } = require('./osint')
+const { renderOsint, isFresh } = require('./osint')
 
 const HOUR = 3600_000
 const FRESH_MS = 3 * HOUR
@@ -19,6 +19,7 @@ const T = {
     airports: 'Main airports', airportNote: 'We do not confirm whether an airport is open. Check with your airline.',
     official: 'Official travel advice', links: [['US Department of State', 'https://travel.state.gov/'], ['UK foreign travel advice', 'https://www.gov.uk/foreign-travel-advice']],
     map: 'Open the live map', all: 'All countries', index: 'Middle East safety by country', indexDesc: 'Satellite heat spots, airports and official travel advice for 14 Middle East countries.', coffee: 'If this helped, buy me a coffee', other: '한국어',
+    cols: ['Country', 'US advice', 'News reports', 'Rumors', 'Heat spots'], unk: 'not confirmed', note: 'Last 24 hours. Rumors are not confirmed. Heat spots include gas flares.',
   },
   ko: {
     title: n => `${n} 실시간 상황 지도: 위성 열점과 공항 | MESAFE`,
@@ -33,6 +34,7 @@ const T = {
     airports: '주요 공항', airportNote: '공항이 열려 있는지는 확인해 드리지 않습니다. 항공사에 확인하세요.',
     official: '공식 안전 정보', links: [['외교부 해외안전여행', 'https://www.0404.go.kr/']],
     map: '실시간 지도 열기', all: '모든 나라', index: '중동 나라별 상황', indexDesc: '중동 14개 나라의 위성 열점, 공항, 공식 안전 정보를 모았습니다.', coffee: '도움이 됐다면 커피 한 잔 사 주세요', other: 'English',
+    cols: ['나라', '미국 정부 안내', '언론 보도', '루머', '열점'], unk: '확인 안 됨', note: '최근 24시간. 루머는 확인되지 않은 것입니다. 열점에는 가스 불꽃이 섞여 있습니다.',
   },
 }
 
@@ -95,9 +97,22 @@ ${mine.length ? `<h2>${t.airports}</h2><ul>${mine.map(a => `<li>${esc(a.name)} (
   return layout({ lang, path: `/${country.slug}`, title: t.title(name), desc: t.desc(name), siteUrl, coffeeUrl, body })
 }
 
-function renderIndex({ lang, siteUrl, coffeeUrl }) {
-  const t = T[lang]
-  const body = `<h1>${t.index}</h1><p class="warn">${t.warn}</p><p><a class="btn" href="/">${t.map}</a></p><ul>${COUNTRIES.map(c => `<li><a href="/${lang}/${c.slug}">${c.name[lang]}</a></li>`).join('')}</ul>`
+// 한 나라의 한 줄. 자료를 못 받은 칸은 0 이 아니라 null 이다.
+function summarize(country, { fires, firesCheckedAt, osint }, now) {
+  const offOk = isFresh('official', osint.officialAt, now), repOk = isFresh('reports', osint.reportsAt, now), count = l => (repOk ? osint.reports.filter(r => r.level === l).length : null)
+  const us = offOk && osint.official.find(o => o.source === 'US Department of State')
+  return {
+    advice: us ? us.title.split(' - ').slice(1).join(' - ') : null, reported: count('reported'), rumor: count('rumor'),
+    spots: firesCheckedAt && now - firesCheckedAt <= FRESH_MS ? fires.filter(f => now - f.acqTimestamp <= 24 * HOUR && countryOf(f.coords) === country).length : null,
+  }
+}
+
+function renderIndex({ lang, siteUrl, coffeeUrl, rows }) {
+  const t = T[lang], cell = v => `<td>${v === null || v === undefined ? `<span class="muted">${t.unk}</span>` : esc(v)}</td>`
+  const list = rows
+    ? `<div style="overflow-x:auto"><table><tr>${t.cols.map(c => `<th>${c}</th>`).join('')}</tr>${COUNTRIES.map(c => { const r = rows[c.iso] || {}; return `<tr><td><a href="/${lang}/${c.slug}">${c.name[lang]}</a></td>${[r.advice, r.reported, r.rumor, r.spots].map(cell).join('')}</tr>` }).join('')}</table></div><p class="muted">${t.note}</p>`
+    : `<ul>${COUNTRIES.map(c => `<li><a href="/${lang}/${c.slug}">${c.name[lang]}</a></li>`).join('')}</ul>`
+  const body = `<h1>${t.index}</h1><p class="warn">${t.warn}</p><p><a class="btn" href="/">${t.map}</a></p>${list}`
   return layout({ lang, path: '', title: `${t.index} | MESAFE`, desc: t.indexDesc, siteUrl, coffeeUrl, body })
 }
 
@@ -111,7 +126,10 @@ function mountPages(app, getState, { siteUrl, coffeeUrl }) {
   const send = (res, html) => res.set('Cache-Control', 'public, max-age=300').type('html').send(html)
   app.get('/sitemap.xml', (_req, res) => res.type('application/xml').send(sitemap(siteUrl)))
   for (const lang of LANGS) {
-    app.get(`/${lang}`, (_req, res) => send(res, renderIndex({ lang, siteUrl, coffeeUrl })))
+    app.get(`/${lang}`, (_req, res) => {
+      const now = Date.now()
+      send(res, renderIndex({ lang, siteUrl, coffeeUrl, rows: Object.fromEntries(COUNTRIES.map(c => [c.iso, summarize(c, getState(c.iso), now)])) }))
+    })
     for (const country of COUNTRIES) {
       app.get(`/${lang}/${country.slug}`, (_req, res) => {
         const { fires, airports, firesCheckedAt, osint } = getState(country.iso)
@@ -121,4 +139,4 @@ function mountPages(app, getState, { siteUrl, coffeeUrl }) {
   }
 }
 
-module.exports = { COUNTRIES, countryOf, renderCountry, renderIndex, sitemap, mountPages }
+module.exports = { COUNTRIES, countryOf, renderCountry, renderIndex, summarize, sitemap, mountPages }

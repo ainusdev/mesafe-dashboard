@@ -39,7 +39,7 @@ function keyboard(sub) {
 
 function line(i, lang) {
   const when = i.at ? ` · ${new Date(i.at).toISOString().slice(0, i.dateOnly ? 10 : 16).replace('T', ' ')}${i.dateOnly ? '' : ' UTC'}` : ''
-  return `<b>[${LABELS[lang][i.level]}]</b> <a href="${esc(i.url)}">${esc(String(i.title).slice(0, 200))}</a>\n${esc(i.source)}${when}`
+  return `<b>[${LABELS[lang][i.level]}]</b> <a href="${esc(i.url)}">${esc(String(i.title).slice(0, 200))}</a>\n${esc(i.source)}${i.state ? ` · ${LABELS[lang].state}` : ''}${when}`
 }
 function digest(items, lang, head, siteUrl) {
   const sorted = [...items].sort((a, b) => RANK.indexOf(b.level) - RANK.indexOf(a.level) || b.at - a.at), max = CONFIG.maxItemsPerMessage

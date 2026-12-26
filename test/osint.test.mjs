@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
-const { labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint } = require('../server/lib/osint.js')
+const { labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, parseGkg, unzipFirst, fileTimes } = require('../server/lib/osint.js')
 const NOW = Date.UTC(2026, 11, 26, 12), H = 3600_000
 const art = (title, domain, h = 1) => ({ title, domain, url: `https://${domain}/a`, seendate: new Date(NOW - h * H).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '') })
 
@@ -13,7 +13,7 @@ test('한 곳만 말한 이야기는 루머다', () => {
 })
 test('알려진 언론이거나 서로 다른 세 곳이 말하면 보도다. 공식은 되지 않는다', () => {
   assert.equal(labelReports([art('Explosion heard near Riyadh airport', 'www.reuters.com')], NOW)[0].level, 'reported')
-  const three = labelReports(['a.net', 'b.net', 'c.net'].map(d => art('Explosion heard near Riyadh airport', d)), NOW)
+  const three = labelReports([['a.net', 'Explosion heard near Riyadh airport'], ['b.net', 'Explosion near Riyadh airport heard overnight'], ['c.net', 'Loud explosion heard near Riyadh airport']].map(([d, t]) => art(t, d)), NOW)
   assert.equal(three.length, 1); assert.equal(three[0].level, 'reported'); assert.equal(three[0].outlets, 3)
   const same = labelReports([1, 2, 3].map(() => art('Explosion heard near Riyadh airport', 'a.net')), NOW)
   assert.equal(same[0].level, 'rumor')
@@ -49,4 +49,29 @@ test('날짜만 있는 공지는 컴퓨터 시간대와 상관없이 그 날짜 
   const [us] = parseUs('<item><title>Iraq - Level 4: Do Not Travel</title><pubDate>Fri, 23 Oct 2026</pubDate><link>https://travel.state.gov/x.html</link></item>')
   const html = renderOsint({ lang: 'en', official: [us], reports: [], officialAt: NOW, reportsAt: NOW, now: NOW })
   assert.match(html, /2026-10-23/); assert.doesNotMatch(html, /2026-10-2[24]|2026-10-23 \d/)
+})
+test('같은 글을 퍼 나른 사이트가 많아도 확인된 것으로 세지 않는다', () => {
+  const [r] = labelReports(['a.net', 'b.net', 'c.net', 'd.net'].map(d => art('Explosion heard near Riyadh airport', d)), NOW)
+  assert.equal(r.level, 'rumor'); assert.equal(r.outlets, 1)
+})
+test('국영 매체는 따로 밝힌다', () => {
+  const [r] = labelReports([art('Air raids hit Yemen', 'presstv.co.uk')], NOW)
+  assert.equal(r.state, true); assert.equal(r.level, 'rumor')
+  assert.match(renderOsint({ lang: 'ko', official: [], reports: [r], officialAt: NOW, reportsAt: NOW, now: NOW }), /국영 매체/)
+})
+const gkg = (title, url = 'https://a.net/1', date = '20261226104500') => { const c = Array(27).fill(''); c[1] = date; c[3] = 'a.net'; c[4] = url; c[26] = `<PAGE_TITLE>${title}</PAGE_TITLE>`; return c.join('\t') }
+test('뉴스 파일에서 중동 나라와 안전 낱말이 제목에 함께 있는 글만 고른다', () => {
+  const out = parseGkg([gkg('Drones hit Saudi port &#x2019;overnight&#x2019;'), gkg('Saudi football final tonight'), gkg('Missile test in Korea'), 'broken\trow', ''].join('\n'))
+  assert.equal(out.length, 1)
+  assert.deepEqual(out[0], { title: 'Drones hit Saudi port \u2019overnight\u2019', url: 'https://a.net/1', domain: 'a.net', seendate: '20261226T104500Z' })
+  assert.equal(labelReports(out, NOW).length, 1)
+})
+test('압축 파일 하나를 푼다. 깨진 파일은 오류로 알린다', () => {
+  const zip = Buffer.from('UEsDBBQAAAAIAAAAIVoAAAAABwAAAAUAAAABAAAAYctIzcnJBwBQSwECFAAUAAAACAAAACFaAAAAAAcAAAAFAAAAAQAAAAAAAAAAAAAAAAAAAAAAYVBLBQYAAAAAAQABAC8AAAAmAAAAAAA=', 'base64')
+  assert.equal(unzipFirst(zip), 'hello')
+  assert.throws(() => unzipFirst(Buffer.from('<html>404</html>')))
+})
+test('받을 파일 시각은 15분 간격으로 하루치다', () => {
+  const t = fileTimes('20261226001500', 1)
+  assert.deepEqual(t, ['20261226001500', '20261226000000', '20261225234500', '20261225233000'])
 })

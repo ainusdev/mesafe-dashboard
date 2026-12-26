@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
-const { countryOf, renderCountry, renderIndex, sitemap, COUNTRIES } = createRequire(import.meta.url)('../server/lib/pages.js')
+const { countryOf, renderCountry, renderIndex, summarize, sitemap, COUNTRIES } = createRequire(import.meta.url)('../server/lib/pages.js')
 const NOW = Date.UTC(2026, 11, 26, 12), H = 3600_000, SITE = 'https://mesafe.ainus.dev'
 const SA = COUNTRIES.find(c => c.iso === 'SA')
 const fire = (lon, lat, h = 1, frp = 50) => ({ coords: [lon, lat], frp, acqTimestamp: NOW - h * H })
@@ -55,4 +55,13 @@ test('사이트가 옛 주소를 진짜 주소라고 알리지 않는다', () =>
     assert.doesNotMatch(s, /conflict-safety-dashboard\.web\.app|api\.mesafe/, f)
     assert.ok(s.includes(SITE), f)
   }
+})
+test('목록은 한눈에 보는 상황판이고, 모르는 것은 모른다고 적는다', () => {
+  const osint = { official: [{ level: 'official', iso: 'SA', title: 'Saudi Arabia - Level 3: Reconsider Travel', source: 'US Department of State', at: NOW }], reports: [{ level: 'reported' }, { level: 'rumor' }, { level: 'rumor' }], officialAt: NOW, reportsAt: NOW }
+  const row = summarize(SA, { fires: [fire(46.8, 24.9)], firesCheckedAt: NOW, osint }, NOW)
+  assert.deepEqual(row, { advice: 'Level 3: Reconsider Travel', reported: 1, rumor: 2, spots: 1 })
+  const dark = summarize(SA, { fires: [], firesCheckedAt: null, osint: { ...osint, officialAt: null, reportsAt: null } }, NOW)
+  assert.deepEqual(dark, { advice: null, reported: null, rumor: null, spots: null })
+  const html = renderIndex({ lang: 'ko', siteUrl: SITE, rows: { SA: row, IQ: dark } })
+  assert.match(html, /Level 3: Reconsider Travel/); assert.match(html, /확인 안 됨/)
 })
