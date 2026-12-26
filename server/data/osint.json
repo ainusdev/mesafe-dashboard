@@ -12,13 +12,13 @@
     "KW": ["kuwait"],
     "BH": ["bahrain", "manama"],
     "OM": ["oman", "muscat"],
-    "IQ": ["iraq", "baghdad", "erbil", "basra"],
+    "IQ": ["iraq", "baghdad", "erbil", "basra", "kata ib hezbollah", "kataib hezbollah", "kataeb hezbollah"],
     "IR": ["iran", "tehran", "isfahan"],
     "JO": ["jordan", "amman"],
     "LB": ["lebanon", "beirut", "hezbollah"],
     "IL": ["israel", "tel aviv", "jerusalem", "gaza"],
     "SY": ["syria", "damascus", "aleppo"],
-    "YE": ["yemen", "sanaa", "houthi"],
+    "YE": ["yemen", "sanaa", "houthi", "houthis"],
     "TR": ["turkey", "turkiye", "ankara", "istanbul"]
   }
 }

@@ -95,3 +95,11 @@ test('언론 보도를 루머보다 먼저 보여 준다', () => {
   const html = renderOsint({ lang: 'en', official: [], reports: [...many, r('reported', 'older report', NOW - 9 * H)], officialAt: NOW, reportsAt: NOW, now: NOW })
   assert.ok(html.includes('older report')); assert.ok(html.indexOf('older report') < html.indexOf('newer rumor 0'))
 })
+
+test('이름이 비슷한 다른 나라 단체를 그 나라 소식으로 세지 않는다', () => {
+  const { countriesIn } = createRequire(import.meta.url)('../server/lib/osint.js')
+  for (const n of ["Kata'ib Hezbollah", 'Kataib Hezbollah', 'Kataeb Hezbollah']) assert.deepEqual(countriesIn(`${n} claims attack on US base in Kuwait`).sort(), ['IQ', 'KW'], n)
+  assert.deepEqual(countriesIn('Hezbollah fires rockets'), ['LB'])
+  assert.deepEqual(countriesIn("Hezbollah and Kata'ib Hezbollah issue statement on strikes").sort(), ['IQ', 'LB'])
+  assert.deepEqual(countriesIn('Houthis claim drone attack'), ['YE'])
+})

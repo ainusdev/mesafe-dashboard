@@ -38,9 +38,13 @@ function similar(a, b) {
   const both = [...a].filter(w => b.has(w)).length
   return both / (a.size + b.size - both || 1) >= 0.5
 }
+// 긴 이름부터 찾고 찾은 글자는 지운다 — 이라크의 카타이브 헤즈볼라가 레바논 소식이 되지 않게
+const NAMES = Object.entries(CONFIG.keywords).flatMap(([iso, ks]) => ks.map(k => [iso, k])).sort((a, b) => b[1].length - a[1].length)
 function countriesIn(title) {
-  const t = ` ${String(title).toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `
-  return Object.entries(CONFIG.keywords).filter(([, ks]) => ks.some(k => t.includes(` ${k} `))).map(([iso]) => iso)
+  let t = ` ${String(title).toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `
+  const found = new Set()
+  for (const [iso, k] of NAMES) if (t.includes(` ${k} `)) { found.add(iso); t = t.replaceAll(` ${k} `, ' | ') }
+  return Object.keys(CONFIG.keywords).filter(iso => found.has(iso))
 }
 
 // 비슷한 제목을 한 이야기로 묶고, 누가 말했는지로만 등급을 정한다. 보도가 많아도 official 은 되지 않는다.
