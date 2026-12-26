@@ -5,7 +5,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-const { handle, pickNew, alertsFor, createBot, EMPTY_SENT } = createRequire(import.meta.url)('../server/lib/telegram.js')
+const { handle, pickNew, alertsFor, createBot, setCommands, EMPTY_SENT } = createRequire(import.meta.url)('../server/lib/telegram.js')
+const { setTranslator } = createRequire(import.meta.url)('../server/lib/translate.js')
 const NOW = Date.UTC(2026, 11, 26, 12), H = 3600_000
 const rep = (level, title, isos = ['SA']) => ({ level, title, url: 'https://a.net/1', source: 'a.net', outlets: 1, at: NOW - H, isos })
 const off = (iso = 'SA', at = NOW) => ({ level: 'official', iso, title: `${iso} - Level 3`, url: 'https://travel.state.gov/x', source: 'US', at })
@@ -105,4 +106,83 @@ test('이유가 비어 있는 연결 오류도 기록에 이유가 남는다', (
   assert.equal(why(new Error('timeout')), 'timeout')
   assert.equal(why(Object.assign(new AggregateError([]), { code: 'ETIMEDOUT' })), 'ETIMEDOUT')
   assert.equal(why(new AggregateError([Object.assign(new Error(''), { code: 'ENETUNREACH' })])), 'ENETUNREACH')
+})
+
+test('메시지 맨 위에 어느 나라 소식인지 먼저 적고, 항목 배지에도 나라와 도시를 붙인다', () => {
+  const items = [rep('reported', 'Port closed in Jeddah', ['SA']), rep('reported', 'Doha airport delays', ['QA'])]
+  const [m] = alertsFor({ 1: { lang: 'ko', levels: ['reported'], countries: ['SA', 'QA'] } }, items, ctx.siteUrl)
+  assert.match(m.text, /^<b>📍 사우디아라비아, 카타르 · 새 소식<\/b>/)
+  assert.match(m.text, /<b>\[사우디아라비아 · 언론 보도\]<\/b>/)
+  const [one] = alertsFor({ 1: { lang: 'ko', levels: ['reported'], countries: ['SA'] } }, [items[0]], ctx.siteUrl)
+  assert.match(one.text, /^<b>📍 사우디아라비아 · 새 소식<\/b>/)
+  const withPlace = { ...rep('reported', 'Blast near Riyadh airport', ['SA']), places: [{ name: 'Riyadh', coords: [46.7, 24.7] }] }
+  const [p] = alertsFor({ 1: { lang: 'ko', levels: ['reported'], countries: ['SA'] } }, [withPlace], ctx.siteUrl)
+  assert.match(p.text, /<b>\[사우디아라비아 · 리야드 · 언론 보도\]<\/b>/)
+  const [e] = alertsFor({ 1: { lang: 'en', levels: ['reported'], countries: ['SA'] } }, [withPlace], ctx.siteUrl)
+  assert.match(e.text, /^<b>📍 Saudi Arabia · New<\/b>/)
+  assert.match(e.text, /<b>\[Saudi Arabia · Riyadh · REPORTED\]<\/b>/)
+  const many = ['SA', 'QA', 'KW', 'AE'].map(iso => rep('reported', `Headline in ${iso}`, [iso]))
+  const [wide] = alertsFor({ 1: { lang: 'ko', levels: ['reported'], countries: ['SA', 'QA', 'KW', 'AE'] } }, many, ctx.siteUrl)
+  assert.match(wide.text, /^<b>📍 사우디아라비아, 카타르 외 2곳 · 새 소식<\/b>/)
+})
+
+test('/ko 알림에는 저장된 한국어 제목을 링크로 쓰고 원문 영어를 아래에 작게 붙인다', () => {
+  const KO = '제다 항구 폐쇄'
+  setTranslator({ getKo: title => (title === 'Port closed in Jeddah' ? KO : null) })
+  try {
+    const [ko] = alertsFor({ 1: { lang: 'ko', levels: ['reported'], countries: ['SA'] } }, [rep('reported', 'Port closed in Jeddah')], ctx.siteUrl)
+    assert.match(ko.text, /<a href="https:\/\/a\.net\/1">제다 항구 폐쇄<\/a>\n<i>Port closed in Jeddah<\/i>/)
+    const [en] = alertsFor({ 1: { lang: 'en', levels: ['reported'], countries: ['SA'] } }, [rep('reported', 'Port closed in Jeddah')], ctx.siteUrl)
+    assert.match(en.text, /<a href="https:\/\/a\.net\/1">Port closed in Jeddah<\/a>/); assert.doesNotMatch(en.text, /<i>/)
+    const [fallback] = alertsFor({ 1: { lang: 'ko', levels: ['reported'], countries: ['SA'] } }, [rep('reported', 'Runway shut at Dammam airport')], ctx.siteUrl)
+    assert.match(fallback.text, /<a href="https:\/\/a\.net\/1">Runway shut at Dammam airport<\/a>/); assert.doesNotMatch(fallback.text, /<i>/)
+    const r = handle(msg('/now'), { 7: { lang: 'ko', levels: ['reported'], countries: ['SA'] } }, { ...ctx, osint: snap({ reports: [rep('reported', 'Port closed in Jeddah')] }) })
+    assert.match(r.calls[0].params.text, /^<b>📍 사우디아라비아 · 지금 소식<\/b>/)
+    assert.match(r.calls[0].params.text, /<a href="https:\/\/a\.net\/1">제다 항구 폐쇄<\/a>\n<i>Port closed in Jeddah<\/i>/)
+  } finally { setTranslator(null) }
+})
+
+test('단추를 누르면 answerCallbackQuery 와 editMessageText 를 함께 보낸다', async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tg-')), 'telegram.json')
+  const seen = []; let live = 0, peak = 0, releaseAnswer
+  const gate = new Promise(r => { releaseAnswer = r })
+  const call = async method => {
+    if (method === 'getUpdates') return [tap('c:SA')]
+    live++; peak = Math.max(peak, live); seen.push(method)
+    if (method === 'answerCallbackQuery') await gate
+    live--
+    return true
+  }
+  const bot = createBot({ call, file, siteUrl: ctx.siteUrl, getOsint: () => snap(), log: () => {}, gapMs: 0 })
+  const step = bot.step()
+  for (let i = 0; i < 100 && !seen.includes('editMessageText'); i++) await new Promise(r => setTimeout(r, 5))
+  assert.ok(seen.includes('editMessageText'), 'editMessageText 가 answerCallbackQuery 의 답을 기다리지 않는다')
+  assert.equal(peak, 2)
+  releaseAnswer(); await step
+  assert.deepEqual(seen.sort(), ['answerCallbackQuery', 'editMessageText'])
+})
+
+test('한 호출이 거절돼도 다른 호출은 나가고 단추 처리 전체가 멈추지 않는다', async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tg-')), 'telegram.json'), logs = [], seen = []
+  const call = async method => {
+    if (method === 'getUpdates') return [tap('l:rumor')]
+    seen.push(method)
+    if (method === 'editMessageText') throw new Error('Bad Request: message is not modified')
+    return true
+  }
+  const bot = createBot({ call, file, siteUrl: ctx.siteUrl, getOsint: () => snap(), log: m => logs.push(m), gapMs: 0 })
+  await bot.step()
+  assert.deepEqual(seen.sort(), ['answerCallbackQuery', 'editMessageText'])
+  assert.ok(logs.some(l => /editMessageText: Bad Request/.test(l)))
+})
+
+test('봇을 켤 때 메뉴 명령을 한 번 올리고, 텔레그램이 거절해도 봇은 그대로 뜬다', async () => {
+  const calls = [], call = async (method, params) => { calls.push([method, params]); return true }
+  await setCommands(call, () => {})
+  const en = calls.find(([, p]) => !p.language_code), ko = calls.find(([, p]) => p.language_code === 'ko')
+  assert.deepEqual(en[1].commands, [{ command: 'now', description: 'Current reports' }, { command: 'settings', description: 'Alert settings' }, { command: 'stop', description: 'Stop alerts' }])
+  assert.deepEqual(ko[1].commands, [{ command: 'now', description: '지금 소식 보기' }, { command: 'settings', description: '알림 설정' }, { command: 'stop', description: '알림 끄기' }])
+  const logs = [], bad = async () => { throw new Error('Unauthorized') }
+  await assert.doesNotReject(setCommands(bad, m => logs.push(m)))
+  assert.equal(logs.filter(l => /setMyCommands/.test(l)).length, 2)
 })

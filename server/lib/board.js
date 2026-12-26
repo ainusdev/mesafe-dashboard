@@ -4,6 +4,7 @@ const CONFIG = require('../data/board.json')
 const { esc, COUNTRIES, LANGS, levelOf, T: PAGE, stepText, ANALYTICS, snapshot } = require('./pages')
 const { BOARD, renderMap } = require('./map')
 const { strikeName, ago, LABELS } = require('./osint')
+const { getKo } = require('./translate')
 const { reach } = require('./routes')
 const { tip } = require('./ads')
 const { fresh } = require('./legs')
@@ -42,7 +43,7 @@ function renderBoard({ lang, siteUrl, now, rows, strikes, ways, waysKnown }) {
   const sorted = [...COUNTRIES].sort((a, b) => levelOf(line(b).advice) - levelOf(line(a).advice) || (line(b).reported || 0) - (line(a).reported || 0))
   const cell = c => (!waysKnown ? `<span class="no">${t.unknown}</span>` : ways?.[c.iso] ? `<em>${esc(ways[c.iso])}</em>` : `<span class="no">${t.none}</span>`)
   const list = `<li class="heads">${t.heads.map(h => `<span>${h}</span>`).join('')}</li>${sorted.map(c => { const r = line(c), n = r.reported; return `<li data-iso="${c.iso}"><strong>${c.name[lang]}</strong>${stepText(p, r.advice)}<span>${n === null || n === undefined ? '?' : t.count(n)}</span>${to ? cell(c) : ''}</li>` }).join('')}`
-  const lane = (strikes || []).slice(0, 8).map(s => `<span><b>${esc(strikeName(s, lang))}</b> <i data-ago="${s.at}" style="font-style:normal">${esc(ago(LABELS[lang], s.at, now))}</i>, ${esc(s.source)} <q>${esc(s.title)}</q></span>`).join('')
+  const lane = (strikes || []).slice(0, 8).map(s => `<span><b>${esc(strikeName(s, lang))}</b> <i data-ago="${s.at}" style="font-style:normal">${esc(ago(LABELS[lang], s.at, now))}</i>, ${esc(s.source)} <q>${esc((lang === 'ko' && getKo(s.title)) || s.title)}</q></span>`).join('')
   const bar = strikes?.length ? `<div class="bar" data-k="${keyOf(strikes.map(s => s.url))}"><strong>${p.alarm}</strong><div class="run" style="--t:${Math.max(3, strikes.length) * CONFIG.secondsPerReport}s"><div class="lane">${lane}</div><div class="lane" aria-hidden="true">${lane}</div></div></div>` : `<div class="bar calm" data-k="${strikes ? 'none' : 'unknown'}">${strikes ? p.hitsNone : p.hitsUnknown}</div>`
   const levels = Object.fromEntries(COUNTRIES.map(c => [c.iso, levelOf(line(c).advice)])), map = renderMap({ view: BOARD, lang, now, countries: COUNTRIES, labels: true, strikes: strikes || [], levels })
   return `<!doctype html>

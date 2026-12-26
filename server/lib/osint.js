@@ -7,6 +7,7 @@ const CONFIG = require('../data/osint.json')
 const COUNTRIES = require('../data/countries.json')
 const STRIKE = require('../data/strikes.json')
 const { WORDS, relative, relTag } = require('./time')
+const translate = require('./translate')
 
 const HOUR = 3600_000
 const REPORT_WINDOW = 24 * HOUR
@@ -155,11 +156,16 @@ function parseUk(iso, slug, d) {
 const ago = (t, at, now) => relative(at, now, t)
 // 소식 목록. 등급은 늘 글자로 적는다. countries: 어느 나라 소식인지 함께 적는다
 // 시각은 <time datetime>으로 넣어 화면을 보는 동안 30초마다 바뀌게 둔다.
-function newsList(items, { lang, now, countries, head }) {
+// /ko 에서는 저장된 한국어 제목을 크게, 원문 영어를 작게 아래에 둔다. 번역이 없으면 원문 그대로다
+function newsList(items, { lang, now, countries, head, getKo: lookup = translate.getKo }) {
   const t = T[lang], names = i => (i.isos || []).slice(0, 2).map(iso => COUNTRIES.find(c => c.iso === iso)?.name[lang]).filter(Boolean).join(', ')
   const when = i => (i.dateOnly ? esc(new Date(i.at).toISOString().slice(0, 10)) : relTag(i.at, now, t))
   const meta = i => [i.at && when(i), i.source && esc(i.source), i.state && esc(t.state), i.outlets > 1 && esc(t.outlets(i.outlets))].filter(Boolean).join(', ')
-  return `<ul class="news">${items.map(i => `<li><a href="${esc(i.url)}" rel="noopener nofollow"><span><b>${esc((head && head(i)) || (countries && names(i)) || (i.level === 'rumor' ? t.rumor : ''))}</b> ${meta(i)}</span><q>${esc(i.title)}</q></a></li>`).join('')}</ul>`
+  const title = i => {
+    const ko = lang === 'ko' ? (i.titleKo || lookup(i.title)) : null
+    return ko && ko !== i.title ? `<q>${esc(ko)}</q><span class="orig" lang="en">${esc(i.title)}</span>` : `<q>${esc(i.title)}</q>`
+  }
+  return `<ul class="news">${items.map(i => `<li><a href="${esc(i.url)}" rel="noopener nofollow"><span><b>${esc((head && head(i)) || (countries && names(i)) || (i.level === 'rumor' ? t.rumor : ''))}</b> ${meta(i)}</span>${title(i)}</a></li>`).join('')}</ul>`
 }
 // 루머는 접어 두고, 펼치기 전부터 루머라고 적는다
 function renderOsint({ lang, official, reports, officialAt, reportsAt, now }) {
@@ -206,8 +212,11 @@ async function fetchReports() {
   fs.mkdirSync(path.dirname(STORE), { recursive: true }); fs.writeFileSync(STORE, JSON.stringify(news))
   const reports = labelReports(news.articles, now)
   Object.assign(state, { reports, strikes: strikesOf(reports), reportsAt: now })
+  queueTranslations(reports)
   return { files: todo.length, failed, articles: news.articles.length, items: state.reports.length }
 }
+// 언론 보도를 먼저, 루머는 뒤에 옮긴다. 실패해도 화면은 원문 그대로 보인다
+const queueTranslations = (reports = state.reports) => translate.queueTitles([...reports].sort((a, b) => (a.level === 'rumor') - (b.level === 'rumor') || b.at - a.at).map(r => r.title))
 const osintFor = iso => ({ official: state.official.filter(i => i.iso === iso), reports: forCountry(state.reports, iso), strikes: state.strikes, officialAt: state.officialAt, reportsAt: state.reportsAt })
 
-module.exports = { notFuture, parseGkg, unzipFirst, fileTimes, LABELS: T, ago, isFresh, similar, words, esc, snapshot: () => state, labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, newsList, strikeIn, strikesOf, strikeName, fetchOfficial, fetchReports, osintFor }
+module.exports = { notFuture, parseGkg, unzipFirst, fileTimes, LABELS: T, ago, isFresh, similar, words, esc, snapshot: () => state, labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, newsList, strikeIn, strikesOf, strikeName, fetchOfficial, fetchReports, queueTranslations, osintFor }

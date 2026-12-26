@@ -7,6 +7,7 @@ const INFO = require('./info')
 const fs = require('fs')
 const path = require('path')
 const { renderOsint, newsList, strikeName, isFresh, LABELS: osintText } = require('./osint')
+const { getKo } = require('./translate')
 const { relTag, LIVE } = require('./time')
 const { HOME, viewOf, renderMap } = require('./map')
 const { LIVE_PING } = require('./presence')
@@ -222,9 +223,11 @@ function renderInfo({ lang, key, siteUrl, botName }) {
 
 // news: 최근 보도(루머는 뺀다). null 이면 못 받은 것이다.
 // 맨 위에 흐르는 빨간 띠. 어디서, 언제, 무슨 제목인지만 적는다. 끊기지 않게 같은 줄을 두 번 놓는다.
+// 빨간 띠의 제목. /ko 에서 번역이 있으면 한국어로, 원문 영어는 작게 뒤에 둔다
+const strikeQ = (s, lang) => { const ko = lang === 'ko' ? getKo(s.title) : null; return ko && ko !== s.title ? `<q>${esc(ko)}</q> <span class="orig" lang="en">${esc(s.title)}</span>` : `<q>${esc(s.title)}</q>` }
 function alarmBar(t, strikes, { lang, now }) {
   if (!strikes?.length) return ''
-  const lane = strikes.slice(0, 8).map(s => `<span><b>${esc(strikeName(s, lang))}</b> ${relTag(s.at, now, osintText[lang])}, ${esc(s.source)} <q>${esc(s.title)}</q></span>`).join('')
+  const lane = strikes.slice(0, 8).map(s => `<span><b>${esc(strikeName(s, lang))}</b> ${relTag(s.at, now, osintText[lang])}, ${esc(s.source)} ${strikeQ(s, lang)}</span>`).join('')
   return `<div class="alarm"><input type="checkbox" id="hold" aria-label="${t.hold}"><strong>${t.alarm}</strong><a class="go-hits" href="#hits"><span class="run" style="--t:${Math.max(18, strikes.length * 9)}s"><span class="lane">${lane}</span><span class="lane" aria-hidden="true">${lane}</span></span></a></div>\n`
 }
 function renderIndex({ lang, siteUrl, rows, botName, now, news, strikes }) {

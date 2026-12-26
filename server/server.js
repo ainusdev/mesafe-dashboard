@@ -28,11 +28,14 @@ const { createBorders, RULES: BORDER } = require('./lib/borders')
 const { mountFeedback, checkGitHub }             = require('./lib/feedback')
 const { mountPhotos }                             = require('./lib/photos')
 const { fetchOfficial, fetchReports, osintFor }   = require('./lib/osint')
+const { createTranslator, setTranslator }         = require('./lib/translate')
 const { startTelegram }                           = require('./lib/telegram')
 const { createPresence, mountPresence, withLive } = require('./lib/presence')
 const { fetchAirspaceStatus, getCachedAirspaceStatus }  = require('./lib/notam')
 
 // ─── Express + Socket.io ──────────────────────────────────────────────────────
+// 오신트 제목 번역기 — 소식이 들어올 때마다 뒤에서 조금씩 옮겨 저장한다. 실패해도 화면은 원문 그대로 보여 준다
+setTranslator(createTranslator({ log: (m, level) => log('Translate', m, level || 'warn') }))
 
 const app = express()
 app.set('json spaces', 2)

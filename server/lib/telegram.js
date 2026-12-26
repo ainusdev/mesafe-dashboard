@@ -4,7 +4,10 @@ const path = require('path')
 const axios = require('axios')
 const CONFIG = require('../data/telegram.json')
 const COUNTRIES = require('../data/countries.json')
+const CITIES = require('../data/cities.json')
+const STRIKE = require('../data/strikes.json')
 const { LABELS, isFresh, similar, words, esc, snapshot } = require('./osint')
+const { getKo } = require('./translate')
 
 const RANK = ['rumor', 'reported', 'official'] // 낮은 것부터
 const LEVELS = [...RANK].reverse()
@@ -37,9 +40,33 @@ function keyboard(sub) {
   ] }
 }
 
+const countryBy = iso => COUNTRIES.find(c => c.iso === iso)
+const itemIsos = i => (i.iso ? [i.iso] : i.isos || []).filter(iso => countryBy(iso))
+// 소식에 나온 나라 이름. 볼 사람이 고른 나라를 앞에 둔다
+function countriesOf(items, sub) {
+  const picked = new Set(items.flatMap(itemIsos)), chosen = sub.countries.filter(iso => picked.has(iso)), isos = chosen.length ? chosen : [...picked]
+  return isos.map(iso => countryBy(iso).name[sub.lang])
+}
+// 메시지 맨 위에 어디 이야기인지 적는다. 네 곳 이상이면 두 곳만 적고 나머지는 수로 센다
+function whereOf(items, sub) {
+  const names = countriesOf(items, sub)
+  return names.length <= 3 ? names.join(', ') : sub.lang === 'ko' ? `${names.slice(0, 2).join(', ')} 외 ${names.length - 2}곳` : `${names.slice(0, 2).join(', ')} +${names.length - 2} more`
+}
+// 제목 앞에 붙일 첫 도시. 나라 이름과 같거나 너무 길면 뺀다
+function placeOf(i, lang, iso) {
+  const p = i.places?.[0]?.name
+  if (!p || COUNTRIES.some(c => c.name.en.toLowerCase() === p.toLowerCase() || c.name.ko === p)) return ''
+  if (lang === 'ko') return CITIES[iso]?.find(c => c.en.toLowerCase() === p.toLowerCase())?.ko || STRIKE.ko?.[p] || p
+  return p
+}
 function line(i, lang) {
   const when = i.at ? ` · ${new Date(i.at).toISOString().slice(0, i.dateOnly ? 10 : 16).replace('T', ' ')}${i.dateOnly ? '' : ' UTC'}` : ''
-  return `<b>[${LABELS[lang][i.level]}]</b> <a href="${esc(i.url)}">${esc(String(i.title).slice(0, 200))}</a>\n${esc(i.source)}${i.state ? ` · ${LABELS[lang].state}` : ''}${when}`
+  const isos = itemIsos(i), names = isos.slice(0, 2).map(iso => countryBy(iso).name[lang]), place = placeOf(i, lang, isos[0])
+  const parts = [...names, place, LABELS[lang][i.level]].filter(Boolean), badge = parts.join(' · ').length <= 44 ? parts : [...names, LABELS[lang][i.level]].filter(Boolean)
+  const ko = lang === 'ko' ? (i.titleKo || getKo(i.title)) : null, en = esc(String(i.title).slice(0, 200))
+  // /ko 로 받는 사람에게는 저장된 한국어 제목을 링크로, 원문 영어는 그 아래 작게 둔다
+  const title = ko && ko !== i.title ? `<a href="${esc(i.url)}">${esc(String(ko).slice(0, 200))}</a>\n<i>${en}</i>` : `<a href="${esc(i.url)}">${en}</a>`
+  return `<b>[${esc(badge.join(' · '))}]</b> ${title}\n${esc(i.source)}${i.state ? ` · ${LABELS[lang].state}` : ''}${when}`
 }
 // 고른 나라 가운데 이 소식에 나온 나라의 페이지로 잇는다
 function pageLinks(items, sub, siteUrl) {
@@ -50,7 +77,7 @@ function digest(items, sub, head, siteUrl) {
   const { lang } = sub
   const sorted = [...items].sort((a, b) => RANK.indexOf(b.level) - RANK.indexOf(a.level) || b.at - a.at), max = CONFIG.maxItemsPerMessage
   const more = sorted.length > max ? [`<a href="${esc(siteUrl)}/${lang}">${T[lang].more(sorted.length - max)}</a>`] : []
-  return [`<b>MESAFE · ${head}</b>`, ...sorted.slice(0, max).map(i => line(i, lang)), ...more, `🗺 ${pageLinks(items, sub, siteUrl)}`].join('\n\n')
+  return [`<b>📍 ${esc([whereOf(items, sub), head].filter(Boolean).join(' · '))}</b>`, ...sorted.slice(0, max).map(i => line(i, lang)), ...more, `🗺 ${pageLinks(items, sub, siteUrl)}`].join('\n\n')
 }
 
 function nowText(sub, { osint, now, siteUrl }) {
@@ -115,18 +142,20 @@ function alertsFor(subs, fresh, siteUrl) {
 const why = e => e.message || e.code || e.errors?.map(x => x.message || x.code).filter(Boolean).join(', ') || e.name
 
 function createBot({ call, file, siteUrl, getOsint = snapshot, log, gapMs = 50 }) {
-  let state = { subs: {}, sent: EMPTY_SENT }, offset = 0
+  let state = { subs: {}, sent: EMPTY_SENT }, offset = 0, dirReady = false
   try { state = { ...state, ...JSON.parse(fs.readFileSync(file, 'utf8')) } } catch (e) { if (e.code !== 'ENOENT') throw e }
   const save = () => {
-    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
+    if (!dirReady) { fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 }); dirReady = true }
     fs.writeFileSync(`${file}.tmp`, JSON.stringify(state), { mode: 0o600 }); fs.renameSync(`${file}.tmp`, file)
   }
+  // 한 번의 갱신에 여러 번 부를 때는 함께 보낸다 — 단추 답(answerCallbackQuery)이 화면 고치기(editMessageText)를 기다리게 하지 않는다
+  const run = c => Promise.resolve().then(() => call(c.method, c.params)).catch(e => log(`${c.method}: ${why(e)}`, 'error'))
   async function step() {
     for (const u of await call('getUpdates', { offset, timeout: 50, allowed_updates: ['message', 'callback_query'] })) {
       offset = u.update_id + 1
       const r = handle(u, state.subs, { osint: getOsint(), now: Date.now(), siteUrl })
       state.subs = r.subs; save()
-      for (const c of r.calls) await call(c.method, c.params).catch(e => log(`${c.method}: ${why(e)}`, 'error'))
+      await Promise.all(r.calls.map(run))
     }
   }
   // 보냈다고 먼저 적고 보낸다. 실패해도 다시 보내지 않으므로 두 번 가는 일이 없다.
@@ -143,6 +172,15 @@ function createBot({ call, file, siteUrl, getOsint = snapshot, log, gapMs = 50 }
   return { step, notify }
 }
 
+// 텔레그램 메뉴에 올릴 짧은 명령. 기본은 영어, 한국어 화면에는 한국어로 보인다
+const COMMANDS = { en: [['now', 'Current reports'], ['settings', 'Alert settings'], ['stop', 'Stop alerts']], ko: [['now', '지금 소식 보기'], ['settings', '알림 설정'], ['stop', '알림 끄기']] }
+const commandList = lang => COMMANDS[lang].map(([command, description]) => ({ command, description }))
+// 봇을 켤 때 한 번만 부른다. 텔레그램이 거절해도 봇은 그대로 뜬다
+function setCommands(call, log) {
+  const send = (params, tag) => Promise.resolve().then(() => call('setMyCommands', params)).catch(e => log(`setMyCommands${tag}: ${why(e)}`, 'error'))
+  return Promise.all([send({ commands: commandList('en') }, ''), send({ commands: commandList('ko'), language_code: 'ko' }, '(ko)')])
+}
+
 function startTelegram({ token, siteUrl, file, log }) {
   const safe = (m, level) => log(String(m).split(token).join('<token>'), level)
   const call = (method, params) => axios.post(`https://api.telegram.org/bot${token}/${method}`, params, { timeout: 65000 }).then(r => r.data.result)
@@ -151,9 +189,10 @@ function startTelegram({ token, siteUrl, file, log }) {
   ;(async () => {
     while (!bot.name) bot.name = await call('getMe', {}).then(me => me.username).catch(e => { safe(`getMe: ${why(e)}`, 'error'); return new Promise(r => setTimeout(r, 30000)) })
     safe(`ready @${bot.name}`)
+    setCommands(call, safe)
     for (;;) await bot.step().catch(e => { safe(`getUpdates: ${why(e)}`, 'error'); return new Promise(r => setTimeout(r, 10000)) })
   })()
   return bot
 }
 
-module.exports = { why, handle, pickNew, alertsFor, createBot, startTelegram, EMPTY_SENT }
+module.exports = { why, handle, pickNew, alertsFor, createBot, startTelegram, setCommands, COMMANDS, EMPTY_SENT }
