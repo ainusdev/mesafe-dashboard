@@ -13,7 +13,7 @@ let list = [], at = 0, online = true, map, card
 
 // ─── 글 ───────────────────────────────────────────────────────────────────
 document.documentElement.lang = lang; document.title = t.title
-for (const [id, text] of Object.entries({ h1: t.h1, other: t.other, note: t.note, back: t.back, help: t.help, source: t.source, 'key-plane': t.civil, 'key-military': t.military })) $(id).textContent = text
+for (const [id, text] of Object.entries({ h1: t.h1, other: t.other, note: t.note, back: t.back, help: t.help, source: t.source, 'key-military': t.military })) $(id).textContent = text
 $('home').href = $('back').href = `/${lang}`; $('other').href = `/map?lang=${lang === 'ko' ? 'en' : 'ko'}`
 $('help').href = lang === 'ko' ? 'tel:+82-2-3210-0404' : `/${lang}`
 const show = () => {
@@ -23,18 +23,14 @@ const show = () => {
 show(); setInterval(show, 15000)
 
 // ─── 그림 ─────────────────────────────────────────────────────────────────
-// 멀리서는 빛나는 점과 지나온 쪽의 꼬리로, 가까이서는 작은 비행기 모양으로 그린다. 점이 받은 위치다
-const COLORS = { plane: '255,255,255', military: '255,138,112', dot: '255,255,255' }, SIZE = 80, K = 3
-const JET = 'M32 1.500c-1.700 0-2.800 3-2.800 7V22.800L23.600 26.700v-2.200c0-.8-.6-1.300-1.400-1.300h-1.300c-.8 0-1.400.5-1.400 1.300v5L5.500 39.300v2.900l23.700-6.700v14.300l-6 4.700v2.600L32 54.700l8.800 2.400v-2.600l-6-4.700V35.500l23.700 6.700v-2.900L44.500 29.500v-5c0-.8-.6-1.300-1.400-1.300h-1.300c-.8 0-1.400.5-1.400 1.300v2.200L34.800 22.800V8.500c0-4-1.100-7-2.800-7z'
-function canvas(draw) { const c = document.createElement('canvas'); c.width = c.height = SIZE * K; const g = c.getContext('2d'); g.scale(K, K); draw(g); return g.getImageData(0, 0, c.width, c.height) }
-const glow = (g, rgb, r) => { const m = SIZE / 2, a = g.createRadialGradient(m, m, 0, m, m, r); a.addColorStop(0, `rgba(${rgb},.75)`); a.addColorStop(.35, `rgba(${rgb},.28)`); a.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = a; g.fillRect(0, 0, SIZE, SIZE) }
-const light = name => canvas(g => {
-  const m = SIZE / 2, rgb = COLORS[name]
-  g.shadowColor = 'rgba(2,8,20,.6)'; g.shadowBlur = 5 * K
-  if (name !== 'dot') { const a = g.createLinearGradient(0, m, 0, SIZE - 3); a.addColorStop(0, `rgba(${rgb},.95)`); a.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = a; g.beginPath(); g.moveTo(m - 2.6, m); g.lineTo(m + 2.6, m); g.lineTo(m, SIZE - 3); g.fill() }
-  g.shadowBlur = 0; glow(g, rgb, 13); g.fillStyle = '#fff'; g.beginPath(); g.arc(m, m, 3.4, 0, 7); g.fill()
-})
-const jet = name => canvas(g => { g.translate(20, 20); g.scale(.625, .625); g.shadowColor = 'rgba(2,8,20,.8)'; g.shadowBlur = 6 * K; g.fillStyle = `rgb(${COLORS[name]})`; g.fill(new Path2D(JET)) })
+// 비행기는 ✈️ 그대로 쓴다. 그림이 오른쪽 위를 보고 있어 북쪽을 보게 돌린다. 군용기는 뒤에 붉은 빛을 둔다
+const HALO = { plane: 'rgba(2,8,20,.9)', military: 'rgb(255,60,30)', dot: 'rgba(2,8,20,.9)' }, SIZE = 80, K = 3
+function icon(name) {
+  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = SIZE * K; g.scale(K, K); g.translate(SIZE / 2, SIZE / 2)
+  g.shadowColor = HALO[name]; g.shadowBlur = 6 * K; g.fillStyle = '#fff'
+  if (name === 'dot') { g.beginPath(); g.arc(0, 0, 7, 0, 7); g.fill() } else { g.rotate(-Math.PI / 4); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '48px "Apple Color Emoji","Noto Color Emoji","Segoe UI Emoji",serif'; for (let n = name === 'military' ? 3 : 1; n; n--) g.fillText('✈️', 0, 3) }
+  return g.getImageData(0, 0, c.width, c.height)
+}
 // 첫 화면과 같은 밤 사진을 해 높이만큼 비치게 겹친다
 const merc = lat => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)), unmerc = y => (2 * Math.atan(Math.exp(y)) - Math.PI / 2) * 180 / Math.PI
 function paintNight(canvas, photo, now) {
@@ -70,7 +66,7 @@ const style = {
     { id: 'airports', type: 'circle', source: 'airports', minzoom: 4.2, paint: { 'circle-radius': 4, 'circle-color': '#fff', 'circle-stroke-color': '#07111f', 'circle-stroke-width': 1.6 } },
     { id: 'airport-names', type: 'symbol', source: 'airports', minzoom: 4.8, layout: { 'text-field': ['get', 'iata'], 'text-font': ['DIN Offc Pro Bold', 'Arial Unicode MS Bold'], 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, .6] }, paint: { 'text-color': '#fff', 'text-halo-color': 'rgba(4,14,30,.85)', 'text-halo-width': 1.4 } },
     { id: 'planes', type: 'symbol', source: 'planes', layout: {
-      'icon-image': ['step', ['zoom'], ['get', 'icon'], P.nameZoom, ['concat', ['get', 'icon'], '-near']], 'icon-size': ['interpolate', ['linear'], ['zoom'], ...P.size.flat()], 'icon-rotate': ['get', 'heading'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true,
+      'icon-image': ['get', 'icon'], 'icon-size': ['interpolate', ['linear'], ['zoom'], ...P.size.flat()], 'icon-rotate': ['get', 'heading'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true,
       'text-field': ['step', ['zoom'], '', P.nameZoom, ['get', 'name']], 'text-font': ['DIN Offc Pro Bold', 'Arial Unicode MS Bold'], 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 1.5], 'text-optional': true,
     }, paint: { 'text-color': '#fff', 'text-halo-color': 'rgba(4,14,30,.9)', 'text-halo-width': 1.6 } },
   ],
@@ -94,7 +90,7 @@ function start() {
   map.touchZoomRotate.disableRotation(); map.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-right'); if (!narrow) map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'bottom-right')
   card = new mapboxgl.Popup({ className: 'card', maxWidth: '280px', offset: 16, focusAfterOpen: false })
   map.on('load', () => {
-    for (const name of Object.keys(COLORS)) { map.addImage(name, light(name), { pixelRatio: K }); map.addImage(`${name}-near`, name === 'dot' ? light(name) : jet(name), { pixelRatio: K }) }
+    for (const name of Object.keys(HALO)) map.addImage(name, icon(name), { pixelRatio: K })
     map.getSource('planes').setData(toPoints(list)); map.getSource('airports').setData(airportPoints(airports))
     addNight().catch(() => { /* 밤 사진이 없으면 낮 지도로 본다 */ })
     if (me.value) goTo(me.value)
