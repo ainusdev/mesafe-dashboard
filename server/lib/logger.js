@@ -14,7 +14,7 @@ const C = {
 
 const TAG_COLOR = {
   Auth:      C.yellow,
-  OpenSky:   C.cyan,
+  Aircraft:  C.cyan,
   Routes:    C.blue,
   FIRMS:     C.green,
   Firestore: C.magenta,

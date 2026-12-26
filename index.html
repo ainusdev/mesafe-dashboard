@@ -1,50 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="ko">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 
-    <title>Middle East Live Map: Flights, Fires and Airports | MESAFE</title>
-    <meta name="description" content="Free live map of the Middle East: aircraft positions, satellite heat spots from NASA FIRMS, airports and embassies. Covers Saudi Arabia, UAE, Qatar, Iran, Iraq, Israel and more." />
+    <title>지금 뜬 비행기 | MESAFE</title>
+    <meta name="description" content="Aircraft in the air over the Middle East on a satellite map, with the time each position was received. 중동 하늘에 지금 떠 있는 비행기를 위성 지도에서 봅니다." />
     <meta name="author" content="AINUS" />
     <meta name="robots" content="index, follow" />
-    <meta name="theme-color" content="#09090b" />
-
-    <!-- JSON-LD Structured Data -->
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "WebApplication",
-      "name": "MESAFE",
-      "alternateName": "Middle East Safety Dashboard",
-      "url": "https://mesafe.ainus.dev/",
-      "description": "Real-time Middle East conflict monitoring dashboard. Live aircraft tracking via ADS-B, satellite fire hotspots from NASA FIRMS, across Iran, Gaza, Lebanon, Syria, Iraq, and Yemen.",
-      "applicationCategory": "SecurityApplication",
-      "operatingSystem": "Web",
-      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-      "featureList": [
-        "Real-time ADS-B aircraft tracking",
-        "NASA FIRMS satellite fire hotspots",
-        "Middle East conflict monitoring",
-        "Live data via Socket.io"
-      ],
-      "keywords": "middle east safety, aircraft tracking, ADS-B, NASA FIRMS, fire hotspots, conflict map, Gaza, Iran, Lebanon, Syria, Iraq, Yemen, real-time",
-      "inLanguage": "en",
-      "isAccessibleForFree": true
-    }
-    </script>
+    <meta name="theme-color" content="#12305a" />
 
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Middle East Live Map: Flights, Fires and Airports | MESAFE" />
-    <meta property="og:description" content="Free live map of the Middle East: aircraft positions, satellite heat spots from NASA FIRMS, airports and embassies. Covers Saudi Arabia, UAE, Qatar, Iran, Iraq, Israel and more." />
+    <meta property="og:title" content="지금 뜬 비행기 | MESAFE" />
+    <meta property="og:description" content="Aircraft in the air over the Middle East on a satellite map, with the time each position was received. 중동 하늘에 지금 떠 있는 비행기를 위성 지도에서 봅니다." />
     <meta property="og:url" content="https://mesafe.ainus.dev/map" />
     <meta property="og:image" content="https://mesafe.ainus.dev/og-image.png" />
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Middle East Live Map: Flights, Fires and Airports | MESAFE" />
-    <meta name="twitter:description" content="Free live map of the Middle East: aircraft positions, satellite heat spots from NASA FIRMS, airports and embassies. Covers Saudi Arabia, UAE, Qatar, Iran, Iraq, Israel and more." />
+    <meta name="twitter:title" content="지금 뜬 비행기 | MESAFE" />
+    <meta name="twitter:description" content="Aircraft in the air over the Middle East on a satellite map, with the time each position was received. 중동 하늘에 지금 떠 있는 비행기를 위성 지도에서 봅니다." />
     <meta name="twitter:image" content="https://mesafe.ainus.dev/og-image.png" />
 
     <!-- Firebase Analytics -->
@@ -66,11 +42,16 @@
     <link rel="dns-prefetch" href="https://events.mapbox.com" />
     <link rel="dns-prefetch" href="https://a.tiles.mapbox.com" />
 
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312305a'/%3E%3Cg fill='%23fff' transform='translate(8 8) scale(.75)'%3E%3Cpath d='M32 1.500c-1.700 0-2.800 3-2.800 7V22.800L23.600 26.700v-2.200c0-.8-.6-1.300-1.400-1.300h-1.300c-.8 0-1.400.5-1.400 1.300v5L5.500 39.300v2.900l23.700-6.700v14.300l-6 4.700v2.600L32 54.700l8.800 2.400v-2.600l-6-4.700V35.500l23.700 6.700v-2.900L44.500 29.500v-5c0-.8-.6-1.300-1.400-1.300h-1.300c-.8 0-1.400.5-1.400 1.300v2.200L34.800 22.800V8.500c0-4-1.100-7-2.800-7z'/%3E%3C/g%3E%3C/svg%3E" />
     <link rel="canonical" href="https://mesafe.ainus.dev/map" />
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
+    <div class="sky"><div id="map"></div><div class="over"><div class="bar"><a id="home" href="/ko">MESAFE</a><a id="other" href="/map?lang=en">English</a></div><h1 id="h1">지금 뜬 비행기</h1><select id="me"></select></div></div>
+    <section class="info"><div>
+      <p class="now"><span id="count" role="status"></span> <span id="when" class="soft"></span> <span class="soft"><span id="source">출처</span> <a href="https://www.adsb.lol" rel="noopener">adsb.lol</a>, <a href="https://opendatacommons.org/licenses/odbl/1-0/" rel="noopener">ODbL</a></span></p>
+      <p class="keys"><span><i class="ray"></i><span id="key-plane"></span></span><span><i class="ray war"></i><span id="key-military"></span></span></p>
+      <p id="note" class="soft"></p><p class="links"><a id="back" href="/ko"></a><a id="help" href="tel:+82-2-3210-0404"></a></p>
+    </div></section>
+    <script type="module" src="/src/main.js"></script>
   </body>
 </html>

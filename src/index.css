@@ -1,79 +1,19 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
-/* Scanline overlay */
-.scanline-overlay {
-  background: repeating-linear-gradient(
-    0deg,
-    transparent,
-    transparent 2px,
-    rgba(0, 255, 60, 0.015) 2px,
-    rgba(0, 255, 60, 0.015) 4px
-  );
-  pointer-events: none;
-}
-
-/* Military popup dark theme */
-.military-popup .mapboxgl-popup-content {
-  background: rgba(9, 9, 11, 0.95);
-  border: 1px solid rgba(74, 222, 128, 0.3);
-  border-radius: 2px;
-  padding: 10px 12px;
-  font-family: 'Courier New', monospace;
-  color: #4ade80;
-  min-width: 200px;
-  box-shadow: 0 0 20px rgba(74, 222, 128, 0.1);
-}
-
-.military-popup .mapboxgl-popup-tip {
-  border-top-color: rgba(74, 222, 128, 0.3);
-  border-bottom-color: rgba(74, 222, 128, 0.3);
-}
-
-.military-popup .mapboxgl-popup-close-button {
-  color: #4ade80;
-  font-size: 16px;
-  padding: 4px 8px;
-  background: transparent;
-  border: none;
-}
-
-.military-popup .mapboxgl-popup-close-button:hover {
-  background: rgba(74, 222, 128, 0.1);
-  color: #86efac;
-}
-
-/* Custom scrollbar */
-::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
-}
-
-::-webkit-scrollbar-track {
-  background: #09090b;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(74, 222, 128, 0.3);
-  border-radius: 2px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(74, 222, 128, 0.5);
-}
-
-/* Mapbox attribution dark */
-.mapboxgl-ctrl-attrib {
-  background: rgba(9, 9, 11, 0.8) !important;
-  color: rgba(74, 222, 128, 0.4) !important;
-}
-
-.mapboxgl-ctrl-attrib a {
-  color: rgba(74, 222, 128, 0.6) !important;
-}
-
-/* No outline on map canvas */
-.mapboxgl-canvas:focus {
-  outline: none;
-}
+/* 첫 화면(server/lib/page.css)과 같은 글꼴, 색, 고르기 칸을 쓴다 */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#12305a}
+body{display:flex;flex-direction:column;height:100dvh;color:#101d2b;font:16px/1.5 "Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;word-break:keep-all;-webkit-font-smoothing:antialiased}
+a{color:#0b5fa5}:focus-visible{outline:3px solid #ffb347;outline-offset:3px}
+.sky{position:relative;flex:1;min-height:0}#map{position:absolute;inset:0;color:#fff}
+.sky:after{content:"";position:absolute;inset:0 0 auto;height:200px;background:linear-gradient(rgba(5,18,38,.72),transparent);pointer-events:none}
+.over{position:absolute;inset:0 0 auto;z-index:2;padding:0 20px;max-width:1160px;margin:auto;color:#fff;pointer-events:none}.over a,.over select{pointer-events:auto}
+.bar{display:flex;align-items:center;font-size:15px;font-weight:600}.bar a{color:inherit;text-decoration:none;padding:12px 0}.bar #home{font-size:17px;font-weight:800;margin-right:auto}
+h1{font-size:33px;line-height:1.16;letter-spacing:-.045em;font-weight:800;margin:8px 0 6px}
+select{font:inherit;color:#fff;background:rgba(5,18,38,.55);border:1.5px solid rgba(255,255,255,.75);border-radius:4px;padding:8px 10px;min-height:44px}option{color:#111;background:#fff}
+.info{background:#fff;padding:14px 20px calc(14px + env(safe-area-inset-bottom))}.info>div{max-width:1120px;margin:auto}
+.info p{margin:0}.now{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px}#count{font-size:21px;font-weight:800;letter-spacing:-.03em}.soft{color:#566473;font-size:14px}
+.keys{display:flex;flex-wrap:wrap;gap:4px 16px;margin:6px 0!important;font-size:14px}.ray{display:inline-block;width:34px;height:16px;margin-right:7px;border-radius:8px;vertical-align:-3px;background:radial-gradient(circle at 26px 8px,#fff 2.5px,rgba(255,255,255,.35) 3.500px,transparent 7px),linear-gradient(90deg,transparent 4px,#fff 26px,transparent 26px) center/100% 2px no-repeat,#1c3a5e}.ray.war{background:radial-gradient(circle at 26px 8px,#fff 2.5px,rgba(255,138,112,.6) 3.500px,transparent 7px),linear-gradient(90deg,transparent 4px,#ff8a70 26px,transparent 26px) center/100% 2px no-repeat,#1c3a5e}
+.links{display:flex;flex-wrap:wrap;gap:0 20px;font-weight:700;font-size:15px}.links a{padding:8px 0;text-decoration:none}
+.card .mapboxgl-popup-content{padding:14px 34px 14px 16px;border-radius:6px;font:15px/1.45 "Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;color:#101d2b;box-shadow:0 3px 16px rgba(3,10,22,.4)}
+.card strong{font-size:17px}.card dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:6px 0 0}.card dt{color:#566473}.card dd{margin:0;font-weight:600}.card p{margin:6px 0 0;color:#566473;font-size:14px}.card .mapboxgl-popup-close-button{font-size:22px;padding:4px 10px;color:#566473}
+@media(min-width:720px){h1{font-size:46px;margin:20px 0 8px}}
+@media(prefers-color-scheme:dark){.info{background:#0d1626;color:#f2f5f9}.info a{color:#9cc8ff}.soft{color:#9fb0c4}}

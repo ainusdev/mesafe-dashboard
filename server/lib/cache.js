@@ -4,7 +4,6 @@ const { log } = require('./logger')
 
 const CACHE_DIR = path.join(__dirname, '../cache')
 
-
 function ensureCacheDir() {
   if (!fs.existsSync(CACHE_DIR)) fs.mkdirSync(CACHE_DIR, { recursive: true })
 }
@@ -21,16 +20,6 @@ function timestampedCachePath(prefix) {
   ensureCacheDir()
   const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
   return path.join(CACHE_DIR, `${prefix}_${ts}.csv`)
-}
-
-function pruneAircraftCache() {
-  if (!fs.existsSync(CACHE_DIR)) return
-  const files = fs.readdirSync(CACHE_DIR)
-    .filter(f => f.startsWith('aircraft_') && f.endsWith('.csv'))
-    .sort()
-  files.slice(0, -1).forEach(f => {
-    try { fs.unlinkSync(path.join(CACHE_DIR, f)) } catch {}
-  })
 }
 
 function pruneFiresCache() {
@@ -71,60 +60,6 @@ const AIRCRAFT_CACHE_HEADERS = [
   'id','callsign','lat','lon','altitude','speed','heading',
   'military','militaryStatus','onGround','actype','registration','originCountry','squawk','positionSource',
 ]
-
-function saveAircraftCache(aircraft) {
-  try {
-    const file = timestampedCachePath('aircraft')
-    const rows = [AIRCRAFT_CACHE_HEADERS.join(',')]
-    for (const ac of aircraft) {
-      rows.push([
-        escapeCsv(ac.id), escapeCsv(ac.callsign),
-        ac.lat, ac.lon, ac.altitude, ac.speed,
-        ac.heading ?? '', ac.military, ac.militaryStatus || (ac.military ? 'military' : 'civilian'), ac.onGround,
-        escapeCsv(ac.actype), escapeCsv(ac.registration),
-        escapeCsv(ac.originCountry), escapeCsv(ac.squawk), escapeCsv(ac.positionSource),
-      ].join(','))
-    }
-    fs.writeFileSync(file, rows.join('\n'), 'utf8')
-    pruneAircraftCache()
-    log('OpenSky', `Cache saved — ${aircraft.length} aircraft`)
-  } catch (err) {
-    log('OpenSky', `Cache save error: ${err.message}`, 'error')
-  }
-}
-
-function loadAircraftCache() {
-  try {
-    const file = latestCacheFile('aircraft')
-    if (!file) return []
-    const lines = fs.readFileSync(file, 'utf8').trim().split('\n')
-    if (lines.length < 2) return []
-    return lines.slice(1).map(line => {
-      const v = parseCSVLine(line)
-      // Support both old (14-col) and new (15-col with militaryStatus) format
-      const hasStatus = v.length >= 15
-      const heading = v[6] !== '' ? parseFloat(v[6]) : null
-      const military = v[7] === 'true'
-      const militaryStatus = hasStatus
-        ? (v[8] || (military ? 'military' : 'civilian'))
-        : (military ? 'military' : 'civilian')
-      const col = hasStatus ? 1 : 0  // offset for columns after militaryStatus
-      return {
-        id: v[0], callsign: v[1],
-        lat: parseFloat(v[2]), lon: parseFloat(v[3]),
-        altitude: parseInt(v[4]) || 0, speed: parseInt(v[5]) || 0,
-        heading: isNaN(heading) ? null : heading,
-        military, militaryStatus,
-        onGround: v[8 + col] === 'true',
-        actype: v[9 + col], registration: v[10 + col], originCountry: v[11 + col],
-        squawk: v[12 + col], positionSource: v[13 + col],
-      }
-    }).filter(r => r && !isNaN(r.lat) && !isNaN(r.lon))
-  } catch (err) {
-    log('OpenSky', `Cache load error: ${err.message}`, 'error')
-    return []
-  }
-}
 
 // ─── Fires cache ──────────────────────────────────────────────────────────────
 
@@ -248,7 +183,6 @@ module.exports = {
   parseCSVLine,
   FIRMS_CSV_HEADERS,
   latestCacheFile,
-  saveAircraftCache, loadAircraftCache,
   saveFiresCache,    loadFiresCache,
   saveAirportsCache, loadAirportsCache,
 }

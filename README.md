@@ -49,8 +49,6 @@ VITE_BACKEND_RELEASE_URL=https://api.mesafe.ainus.dev
 
 **`server/.env`**
 ```env
-OPENSKY_CLIENT_ID=...
-OPENSKY_CLIENT_SECRET=...
 NASA_FIRMS_MAP_KEY=...
 EUMETSAT_CONSUMER_KEY=...
 EUMETSAT_CONSUMER_SECRET=...
@@ -89,7 +87,7 @@ GET /health
 
 | Source | Default Interval | Notes |
 |--------|----------|-------|
-| OpenSky Network (ADS-B) | 5min + jitter | OAuth — may time out from cloud IPs |
+| adsb.lol (ADS-B, ODbL 1.0) | 5 min or more, only while someone has the map open | No key: 500 requests a day |
 | NASA FIRMS (VIIRS SNPP + NOAA-20 + MODIS) | 5min + jitter | 3 satellite sources merged, low-confidence filtered |
 | EUMETSAT MTG (Meteosat FCI-2 CAP) | 5min + jitter | 10-min geostationary, OAuth2 auto-renewal |
 | OurAirports (CSV) | On startup / on-demand | Large + medium airports |
@@ -101,7 +99,7 @@ Each fire source runs in parallel with a 45s hard timeout — one slow or failin
 ## Features
 
 ### Live Mode (default)
-- Real-time aircraft positions via ADS-B (OpenSky Network)
+- Real-time aircraft positions via ADS-B (adsb.lol)
 - Fire hotspots from NASA FIRMS + EUMETSAT satellite data
 - Airport data from OurAirports
 - Connection status indicator (LIVE / CONNECTING / MOCK)
@@ -213,7 +211,7 @@ Base URL: `https://api.mesafe.ainus.dev`
 The code is released under the [MIT License](LICENSE). The license covers this code only.
 Data and services keep their own terms, so check them before you publish or sell anything built on this:
 
-- **OpenSky Network, airplanes.live**: offered for non-commercial use; commercial use needs their permission.
+- **adsb.lol** (aircraft): [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Commercial use is allowed; keep the credit and share adapted data under the same license.
 - **FlightAware**: airport status is read from public web pages, not from their API. Use their API under its license for anything beyond local experiments.
 - **NASA FIRMS, EUMETSAT, OurAirports, flagcdn**: see each provider's terms.
 - **Mapbox GL JS v3**: not open source; needs a Mapbox account and token.

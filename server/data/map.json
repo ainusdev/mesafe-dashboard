@@ -5,5 +5,6 @@
   "twilight": { "from": 1, "to": -15, "steps": 16, "blur": 13 },
   "labels": { "TR": [32.6, 39.1], "SY": [38.6, 36.1], "LB": [35.3, 33.7], "IL": [34.9, 30.5], "JO": [37.2, 30.2], "IQ": [43.2, 32.2], "IR": [53.4, 32.9], "KW": [47.7, 29.3], "BH": [50.5, 26.1], "QA": [51.3, 25.1], "AE": [53.8, 23.4], "OM": [56.2, 20.8], "SA": [42.4, 22.4], "YE": [48.4, 16.3] },
   "labelLeft": ["LB", "IL", "BH"],
-  "short": { "ko": { "SA": "사우디", "AE": "UAE" }, "en": { "AE": "UAE", "SA": "Saudi Arabia" } }
+  "short": { "ko": { "SA": "사우디", "AE": "UAE" }, "en": { "AE": "UAE", "SA": "Saudi Arabia" } },
+  "planes": { "earth": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg", "night": "/photo/home-night.jpg", "view": [[31, 12], [61, 41]], "size": [[3, 0.55], [4, 0.75], [5.99, 1.1], [6, 0.7], [9, 1.1]], "nameZoom": 6 }
 }

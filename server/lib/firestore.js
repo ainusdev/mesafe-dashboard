@@ -38,24 +38,6 @@ function initFirestore() {
 // ─── Aircraft — 단일 latest 문서 (덮어쓰기) ──────────────────────────────────
 // aircraft_snapshots/latest : { aircraft: [...], savedAt, count }
 
-async function saveAircraftToFirestore(aircraft) {
-  if (!db || aircraft.length === 0) return
-  await db.collection('aircraft_snapshots').doc('latest').set({
-    aircraft, savedAt: Date.now(), count: aircraft.length,
-  })
-  log('Firestore', `${aircraft.length} aircraft saved → aircraft_snapshots/latest`)
-}
-
-async function loadAircraftFromFirestore() {
-  if (!db) return []
-  const doc = await db.collection('aircraft_snapshots').doc('latest').get()
-  if (!doc.exists) return []
-  const { aircraft } = doc.data()
-  const result = Array.isArray(aircraft) ? aircraft.filter(ac => ac.lat && ac.lon) : []
-  log('Firestore', `Loaded ${result.length} aircraft`)
-  return result
-}
-
 // ─── Fires — 폴 단위 스냅샷, 24h 보관 ────────────────────────────────────────
 // fire_snapshots/{ts} : { fires: [...], savedAt, count }
 
@@ -115,6 +97,6 @@ async function loadAirportsFromFirestore() {
 
 module.exports = {
   initFirestore,
-  saveAircraftToFirestore, saveFiresToFirestore, saveAirportsToFirestore,
-  loadAircraftFromFirestore, loadFiresFromFirestore, loadAirportsFromFirestore,
+  saveFiresToFirestore, saveAirportsToFirestore,
+  loadFiresFromFirestore, loadAirportsFromFirestore,
 }

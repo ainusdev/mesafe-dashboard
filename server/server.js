@@ -8,15 +8,15 @@ const fs     = require('fs')
 const path   = require('path')
 
 const { log }                                     = require('./lib/logger')
-const { loadAircraftCache, loadFiresCache, loadAirportsCache,
-        saveAircraftCache, saveFiresCache, saveAirportsCache,
+const { loadFiresCache, loadAirportsCache,
+        saveFiresCache, saveAirportsCache,
         latestCacheFile } = require('./lib/cache')
 const { initFirestore,
-        saveAircraftToFirestore, saveFiresToFirestore, saveAirportsToFirestore,
-        loadAircraftFromFirestore, loadFiresFromFirestore, loadAirportsFromFirestore,
+        saveFiresToFirestore, saveAirportsToFirestore,
+        loadFiresFromFirestore, loadAirportsFromFirestore,
 }                                                 = require('./lib/firestore')
 const { fetchAirports }                           = require('./lib/airports')
-const { fetchAircraft }                           = require('./lib/aircraft')
+const { fetchAircraft, CONFIG: AIRCRAFT }         = require('./lib/aircraft')
 const { fetchFIRMS, deduplicateFires }             = require('./lib/fires')
 const { mountWeb }                                = require('./lib/web')
 const { mountPages }                              = require('./lib/pages')
@@ -57,10 +57,12 @@ const BROADCAST_MS = parseInt(process.env.SOCKET_BROADCAST_INTERVAL_MS) || 300_0
 
 // ─── 데이터 상태 ─────────────────────────────────────────────────────────────
 
-let aircraftData   = loadAircraftCache()
+let aircraftData   = []
+let aircraftAt = 0, aircraftNextAt = 0   // 비행기를 받은 때, 다음에 받아도 되는 때
 let fireData       = loadFiresCache()
 let airportData    = loadAirportsCache()
 let telegramBot = null
+const fetchLock = { aircraft: false, fires: false, airports: false }
 let firesCheckedAt = null   // 화재 자료를 실제로 받은 마지막 시각
 let airspaceStatus = getCachedAirspaceStatus() || null   // load from CSV cache on boot
 const debugLog     = []     // 최근 에러/이벤트 캡쳐 (최대 50개)
@@ -84,12 +86,10 @@ async function bootstrap() {
 
 // 옛 저장소에서 모자란 자료만 채운다. 기다리는 동안 새로 받은 자료는 덮지 않는다.
 async function syncFirestore() {
-  const [fsAircraft, fsFires, fsAirports] = await Promise.all([
-    aircraftData.length ? [] : loadAircraftFromFirestore().catch(() => []),
+  const [fsFires, fsAirports] = await Promise.all([
     loadFiresFromFirestore().catch(() => []),
     airportData.length ? [] : loadAirportsFromFirestore().catch(() => []),
   ])
-  if (fsAircraft.length > 0 && !aircraftData.length) { saveAircraftCache(fsAircraft); aircraftData = loadAircraftCache() }
   if (fsAirports.length > 0 && !airportData.length) { saveAirportsCache(fsAirports); airportData = loadAirportsCache() }
   if (fsFires.length > 0) {
     saveFiresCache(fsFires)
@@ -102,7 +102,6 @@ async function syncFirestore() {
 // ─── 데이터 폴링 로직 ────────────────────────────────────────────────────────
 
 function startPollingCycles() {
-  const acInt = parseInt(process.env.AIRCRAFT_INTERVAL_MS) || 300_000
   const fiInt = parseInt(process.env.FIRMS_INTERVAL_MS) || 300_000
   const asInt = parseInt(process.env.AIRSPACE_INTERVAL_MS) || 60_000
   const jitterMult = parseFloat(process.env.INTERVAL_JITTER_MULTIPLIER) || 3
@@ -116,7 +115,7 @@ function startPollingCycles() {
   }
 
   doFetchAirports().catch(e => dlog(`airports err: ${e.message}`))
-  doFetchAircraft().catch(e => dlog(`aircraft err: ${e.message}`))
+  setInterval(doFetchAircraft, 60_000)
   doFetchFIRMS().catch(e => dlog(`fires err: ${e.message}`))
   // FlightAware 화면을 읽는 일이라 끌 수 있게 둔다. 끄면 공항은 모두 '확인 안 됨'
   const airspaceOn = process.env.AIRSPACE_ENABLED !== 'false'
@@ -133,21 +132,25 @@ function startPollingCycles() {
     }
   }
 
-  schedule(doFetchAircraft, acInt, 'OpenSky')
   schedule(doFetchFIRMS, fiInt, 'FIRMS')
   if (airspaceOn) schedule(doFetchAirspace, asInt, 'Airspace')
 }
 
+// 비행기는 지도를 보는 사람이 있을 때만 받는다 — 하루에 부를 수 있는 횟수가 정해져 있다.
 async function doFetchAircraft() {
-  const data = await fetchAircraft()
-  dlog(`aircraft fetch: ${data.length} items`)
-  if (data.length > 0) {
-    aircraftData = data
-    const bytes = JSON.stringify(aircraftData).length
-    log('Socket', `emit aircraft:update → ${aircraftData.length} items (${(bytes / 1024).toFixed(1)} KB) → ${io.engine.clientsCount} clients`)
-    io.emit('aircraft:update', aircraftData)
-  }
+  if (fetchLock.aircraft || !io.engine.clientsCount || Date.now() < aircraftNextAt) return
+  fetchLock.aircraft = true
+  try {
+    const { aircraft, waitMs } = await fetchAircraft()
+    aircraftData = aircraft; aircraftAt = Date.now(); aircraftNextAt = aircraftAt + waitMs
+    io.emit('aircraft:update', aircraftData, aircraftAt)
+  } catch (err) {
+    aircraftNextAt = Date.now() + AIRCRAFT.minWaitMs
+    log('Aircraft', `Fetch error: ${err.message || err.code}`, 'error')
+  } finally { fetchLock.aircraft = false }
 }
+// 오래된 위치를 지금 위치처럼 보여 주지 않는다
+const aircraftNow = () => (Date.now() - aircraftAt <= AIRCRAFT.keepMs ? aircraftData : [])
 
 async function doFetchFIRMS() {
   try {
@@ -199,15 +202,13 @@ async function doFetchAirspace() {
 // airports는 거의 변하지 않으므로 여기서 제외 (data:init에서만 전송)
 setInterval(() => {
   if (io.engine.clientsCount > 0) {
-    const acBytes = (JSON.stringify(aircraftData).length / 1024).toFixed(1)
+    const flying = aircraftNow(), acBytes = (JSON.stringify(flying).length / 1024).toFixed(1)
     const frBytes = (JSON.stringify(fireData).length / 1024).toFixed(1)
-    log('Socket', `Safety broadcast → ${io.engine.clientsCount} clients | aircraft:${aircraftData.length}(${acBytes}KB) fires:${fireData.length}(${frBytes}KB)`)
-    io.emit('aircraft:update', aircraftData)
+    log('Socket', `Safety broadcast → ${io.engine.clientsCount} clients | aircraft:${flying.length}(${acBytes}KB) fires:${fireData.length}(${frBytes}KB)`)
+    io.emit('aircraft:update', flying, aircraftAt)
     io.emit('fires:update', fireData)
   }
 }, BROADCAST_MS)
-
-const fetchLock = { aircraft: false, fires: false, airports: false }
 
 io.on('connection', (socket) => {
   log('Socket', `Client connected: ${socket.id}`)
@@ -219,13 +220,14 @@ io.on('connection', (socket) => {
     lastInit = Date.now()
     const sizes = {
       airports: (JSON.stringify(airportData).length / 1024).toFixed(1),
-      aircraft: (JSON.stringify(aircraftData).length / 1024).toFixed(1),
+      aircraft: (JSON.stringify(aircraftNow()).length / 1024).toFixed(1),
       fires:    (JSON.stringify(fireData).length / 1024).toFixed(1),
       airspace: airspaceStatus ? (JSON.stringify(airspaceStatus).length / 1024).toFixed(1) : '0',
     }
-    log('Socket', `data:init → ${socket.id} | airports:${airportData.length}(${sizes.airports}KB) aircraft:${aircraftData.length}(${sizes.aircraft}KB) fires:${fireData.length}(${sizes.fires}KB) airspace:${sizes.airspace}KB`)
+    log('Socket', `data:init → ${socket.id} | airports:${airportData.length}(${sizes.airports}KB) aircraft:${aircraftNow().length}(${sizes.aircraft}KB) fires:${fireData.length}(${sizes.fires}KB) airspace:${sizes.airspace}KB`)
     socket.emit('airports:update', airportData)
-    socket.emit('aircraft:update', aircraftData)
+    socket.emit('aircraft:update', aircraftNow(), aircraftAt)
+    doFetchAircraft()
     socket.emit('fires:update', fireData)
     if (airspaceStatus) socket.emit('airspace:update', airspaceStatus)
 
@@ -253,11 +255,11 @@ app.get('/', (req, res) => {
     uptime: Math.floor(process.uptime()),
     connections: io.engine.clientsCount,
     counts: {
-      aircraft: aircraftData.length,
+      aircraft: aircraftNow().length,
       fires: fireData.length,
       airspaceTracked: airspaceStatus ? Object.keys(airspaceStatus).length : 0,
     },
-    aircraft: aircraftData,
+    aircraft: aircraftNow(),
     fires: fireData,
     airports: airportData,
     airspace: airspaceStatus || {},
@@ -270,14 +272,14 @@ app.get('/health', (req, res) => {
     uptime: Math.floor(process.uptime()),
     connections: io.engine.clientsCount,
     counts: {
-      aircraft: aircraftData.length,
+      aircraft: aircraftNow().length,
       fires: fireData.length,
       airspaceTracked: airspaceStatus ? Object.keys(airspaceStatus).length : 0,
     },
   })
 })
 
-app.get('/aircraft',    (req, res) => res.json(aircraftData))
+app.get('/aircraft',    (req, res) => res.json(aircraftNow()))
 app.get('/fires',       (req, res) => res.json(fireData))
 app.get('/airports',    (req, res) => res.json(airportData))
 app.get('/airspace',    (req, res) => res.json(airspaceStatus || {}))
