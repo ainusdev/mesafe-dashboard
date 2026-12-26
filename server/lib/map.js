@@ -1,6 +1,6 @@
 // 글 페이지의 지도. 시각과 자료를 받아 SVG 글자를 돌려주는 순수 함수만 둔다. 값은 data/map.json.
 const CONFIG = require('../data/map.json')
-const { strikeName } = require('./osint')
+const { strikeName, strikeState } = require('./osint')
 const RAD = Math.PI / 180, METERS = 20037508.34 / 180
 const mercator = lat => Math.log(Math.tan(Math.PI / 4 + lat * RAD / 2)) / RAD
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
@@ -52,9 +52,17 @@ const outline = (polys, view) => polys.flatMap(poly => poly.map(ring => {
 })).join('')
 const photoUrl = (view, kind) => `${CONFIG.photo.url}?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=${CONFIG.photo[kind]}&STYLES=&CRS=EPSG:3857&BBOX=${view.bbox}&WIDTH=${Math.round(view.w * (view.scale || CONFIG.photo.scale))}&HEIGHT=${Math.round(view.h * (view.scale || CONFIG.photo.scale))}&FORMAT=image/jpeg`
 
-const T = { en: { level: n => `Level ${n}`, unknown: 'not confirmed', alt: 'Satellite map of the Middle East. Tap a country to open it.', photo: 'Photo: NASA', hit: p => `Attack reported: ${p}`, legend: 'City where an attack was reported in the last 24 hours' }, ko: { level: n => `${n}단계`, unknown: '확인 안 됨', alt: '중동 위성 지도. 나라를 누르면 그 나라 화면이 열립니다.', photo: '사진 NASA', hit: p => `${p}, 공격 보도`, legend: '24시간 안에 공격이 보도된 도시' } }
+// 지도 점과 범례의 5단계 상태. none 은 공격 보도가 없는 곳의 바탕값(흰색)이다.
+const STATES = ['none', 'intercepted', 'alert', 'intercepted_damage', 'hit']
+const T = {
+  en: { level: n => `Level ${n}`, unknown: 'not confirmed', alt: 'Satellite map of the Middle East. Tap a country to open it.', photo: 'Photo: NASA', hit: p => `Attack reported: ${p}`, legend: 'Map legend',
+    states: { none: 'No attack reported', intercepted: 'Intercepted / defended (no damage reported)', alert: 'Attack alert', intercepted_damage: 'Intercepted + damage reported', hit: 'Struck / hit reported' } },
+  ko: { level: n => `${n}단계`, unknown: '확인 안 됨', alt: '중동 위성 지도. 나라를 누르면 그 나라 화면이 열립니다.', photo: '사진 NASA', hit: p => `${p}, 공격 보도`, legend: '지도 범례',
+    states: { none: '공격 보도 없음', intercepted: '요격·방어 성공 (피해 보도 없음)', alert: '공격 경보', intercepted_damage: '요격 + 파편·피해 보도', hit: '피격 (공격 당함)' } },
+}
 function renderMap({ view, lang, now, levels = {}, strikes = [], cities = [], countries, labels }) {
   const t = T[lang], img = kind => `<image${kind === 'night' ? ' mask="url(#night)"' : ''} href="/photo/${view.key}-${kind}.jpg" width="${view.w}" height="${view.h}" preserveAspectRatio="none"/>`
+  const legend = `<ul class="legend" aria-label="${esc(t.legend)}">${STATES.map(k => `<li><i class="d d-${k}" aria-hidden="true"></i>${esc(t.states[k])}</li>`).join('')}</ul>`
   const hits = strikes.map(h => ({ ...h, p: view.at(h.coords) })).filter(({ p: [x, y] }) => x > 0 && x < view.w && y > 0 && y < view.h)
   const areas = countries.map(c => { const d = outline(c.polys, view); return labels ? `<a href="/${lang}/${c.slug}" tabindex="-1" aria-hidden="true"><path class="edge" d="${d}"/></a>` : `<path class="edge" d="${d}"/>` }).join('')
   const size = view.size || (view === HOME ? 1 : 1.3)   // 나라 화면은 글자가 더 크다
@@ -68,8 +76,8 @@ function renderMap({ view, lang, now, levels = {}, strikes = [], cities = [], co
   }).join('') : ''
   // 아는 것은 도시까지다. 정확한 지점처럼 보이지 않게 핀 대신 번지는 원을 둔다.
   const spot = (x, y, name, gap) => { const left = [false, true].find(l => free(box(l ? x - gap : x + gap, y, name, l))); if (left !== undefined) taken.push(box(left ? x - gap : x + gap, y, name, left)); return left === undefined ? '' : `<text x="${left ? -gap : gap}" y="${Math.round(5 * size)}"${left ? ' text-anchor="end"' : ''}>${esc(name)}</text>` }
-  const marks = hits.map(({ p, kind = 'land', url, ...s }) => { const [x, y] = p.map(Math.round), name = strikeName({ ...s, kind }, lang); return `<a class="hit ${kind}" href="${esc(url)}" rel="noopener nofollow" aria-label="${esc(t.hit(name))}" transform="translate(${x} ${y})"><circle class="glow" r="${Math.round(17 * size)}"/><circle r="${Math.round(5 * size)}"/>${spot(x, y, name, Math.round(14 * size))}</a>` }).join('')
-  const towns = cities.map(c => ({ ...c, p: view.at(c.at).map(Math.round) })).filter(({ p: [x, y] }) => hits.every(h => Math.hypot(h.p[0] - x, h.p[1] - y) > 24)).map(({ name, airport, p: [x, y] }) => `<g transform="translate(${x} ${y})">${airport ? '<text class="jet" text-anchor="middle" y="7">✈️</text>' : '<circle r="4"/>'}${spot(x, y, name, airport ? 15 : 10)}</g>`).join('')
-  return `<svg viewBox="${view.core ? view.core.join(' ') : `0 0 ${view.w} ${view.h}`}" preserveAspectRatio="${view.core ? 'xMidYMid meet' : 'xMidYMax slice'}" role="group" aria-label="${t.alt}">${nightMask(now, view)}${img('day')}${img('night')}${areas}${names}${towns}${marks}</svg>${hits.length ? `<p class="legend"><i></i>${t.legend}</p>` : ''}<a class="credit" href="${CONFIG.photo.credit}" rel="noopener">${t.photo}</a>`
+  const marks = hits.map(({ p, kind = 'land', url, ...s }) => { const [x, y] = p.map(Math.round), hit = { ...s, kind }, name = strikeName(hit, lang), state = strikeState(hit); return `<a class="hit ${kind} ${state}" href="${esc(url)}" rel="noopener nofollow" aria-label="${esc(t.hit(name))}" transform="translate(${x} ${y})"><circle class="glow" r="${Math.round(17 * size)}"/><circle r="${Math.round(5 * size)}"/>${spot(x, y, name, Math.round(14 * size))}</a>` }).join('')
+  const towns = cities.map(c => ({ ...c, p: view.at(c.at).map(Math.round) })).filter(({ p: [x, y] }) => hits.every(h => Math.hypot(h.p[0] - x, h.p[1] - y) > 24)).map(({ name, airport, p: [x, y] }) => `<g transform="translate(${x} ${y})">${airport ? '<text class="jet" text-anchor="middle" y="7">✈️</text>' : '<circle class="quiet" r="4"/>'}${spot(x, y, name, airport ? 15 : 10)}</g>`).join('')
+  return `<svg viewBox="${view.core ? view.core.join(' ') : `0 0 ${view.w} ${view.h}`}" preserveAspectRatio="${view.core ? 'xMidYMid meet' : 'xMidYMax slice'}" role="group" aria-label="${t.alt}">${nightMask(now, view)}${img('day')}${img('night')}${areas}${names}${towns}${marks}</svg>${legend}<a class="credit" href="${CONFIG.photo.credit}" rel="noopener">${t.photo}</a>`
 }
-module.exports = { HOME, WAYS, WORLD, BOARD, viewOf, sun, nightPath, renderMap, photoUrl }
+module.exports = { HOME, WAYS, WORLD, BOARD, STATES, viewOf, sun, nightPath, renderMap, photoUrl }

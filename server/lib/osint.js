@@ -113,27 +113,47 @@ function fileTimes(latest, hours) {
 // ─── 공격 보도 위치 ──────────────────────────────────────────────────────────
 // 제목이 '어느 도시에서 공격이 있었다'고 말할 때만 그 도시를 돌려준다. kind: land 땅, sea 앞바다, stopped 요격
 const has = (list, s) => new RegExp(`\\b(?:${list})\\b`, 'i').test(s)
+// 공격 보도 제목을 5단계 상태로 가른다. none(공격 보도 없음)은 보도가 없는 곳의 바탕값이라 제목에는 쓰지 않는다.
+// intercepted_damage 요격+파편·피해 · intercepted 요격(피해 보도 없음) · alert 공격 경보 · hit 피격
+const SEVERITY = { intercepted: 1, alert: 2, intercepted_damage: 3, hit: 4 }
+const STATE_RX = (() => {
+  const S = STRIKE.status, quote = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const alt = k => [...S[k].map(w => `\\b${quote(w).replace(/\\\*/g, '\\w*')}\\b`), ...(S.ko[k] || []).map(quote)].join('|')
+  const stopped = `\\b(?:defen[cs]es? down|destroy\\w*)\\b.{0,30}\\b(?:missile|drone|rocket)\\w*\\b`
+  return { intercept: new RegExp(`${alt('intercept')}|${stopped}`, 'i'), damage: new RegExp(alt('damage'), 'i'), alert: new RegExp(alt('alert'), 'i'), impact: new RegExp(alt('impact'), 'i') }
+})()
+// "피해 없음" 같은 부정은 피해 보도로 세지 않는다
+const NO_HARM = /\bno\s+(?:reported\s+)?(?:injur\w*|casualt\w*|damage|deaths?|fatalit\w*|fatal\w*|wounded|kill\w*|harm)\b|\bwithout\s+(?:injur\w*|casualt\w*|damage|harm)\b|(?:피해|사상자|인명\s*피해)\s*없(?:음|다)/gi
+function strikeKind(title) {
+  const s = String(title ?? '').replace(NO_HARM, ' ')
+  if (STATE_RX.intercept.test(s)) return STATE_RX.damage.test(s) ? 'intercepted_damage' : 'intercepted'
+  if (STATE_RX.alert.test(s) && !STATE_RX.impact.test(s) && !STATE_RX.damage.test(s)) return 'alert'
+  return 'hit'
+}
+const strikeState = s => s.status || (s.kind === 'stopped' ? 'intercepted' : s.title ? strikeKind(s.title) : 'hit')
 function strikeIn(title, places) {
   if (!places?.length || title.includes('?') || has(STRIKE.exclude, title)) return null
   const gap = n => `(?:(?!\\b(?:${STRIKE.breaks})\\b)[^,;:|]){0,${n}}?`
   for (const p of [...places].sort((a, b) => b.name.length - a.name.length)) {
     if (NOT_PLACES.has(p.name.toLowerCase())) continue
     const name = p.name.replace(/[^a-z0-9]+/gi, '\\W+')
-    if (new RegExp(`\\b(?:${STRIKE.attack})\\b${gap(45)}\\b(?:${STRIKE.toward})\\b${gap(30)}\\b${name}\\b|\\b${name}\\s+(?:${STRIKE.attack})\\b`, 'i').test(title)) return { ...p, kind: has(STRIKE.stopped, title) ? 'stopped' : has(STRIKE.sea, title) ? 'sea' : 'land' }
+    if (new RegExp(`\\b(?:${STRIKE.attack})\\b${gap(45)}\\b(?:${STRIKE.toward})\\b${gap(30)}\\b${name}\\b|\\b${name}\\s+(?:${STRIKE.attack})\\b`, 'i').test(title)) { const status = strikeKind(title); return { ...p, kind: status === 'intercepted' || status === 'intercepted_damage' ? 'stopped' : has(STRIKE.sea, title) ? 'sea' : 'land', status } }
   }
   return null
 }
-// 언론이 보도한 것만. 같은 도시의 같은 종류는 가장 새 소식 하나로 묶고 몇 건인지 센다.
+// 언론이 보도한 것만. 같은 도시의 같은 종류는 가장 새 소식 하나로 묶고 몇 건인지 센다. 상태는 묶인 보도 중 가장 심한 것을 남긴다.
 function strikesOf(reports) {
   const by = new Map()
   for (const r of [...reports].sort((a, b) => b.at - a.at)) {
     const hit = r.level === 'reported' && strikeIn(r.title, r.places); if (!hit) continue
     const key = `${hit.name}|${hit.kind}`, old = by.get(key)
-    if (old) old.count++; else by.set(key, { ...hit, title: r.title, url: r.url, source: r.source, state: r.state, at: r.at, count: 1 })
+    if (old) { old.count++; if (SEVERITY[hit.status] > SEVERITY[old.status]) old.status = hit.status }
+    else by.set(key, { ...hit, title: r.title, url: r.url, source: r.source, state: r.state, at: r.at, count: 1 })
   }
   return [...by.values()]
 }
-const strikeName = (s, lang) => { const n = (lang === 'ko' && STRIKE.ko[s.name]) || s.name; return { ko: { land: n, sea: `${n} 앞바다`, stopped: `${n}, 요격` }, en: { land: n, sea: `Off ${n}`, stopped: `${n}, intercepted` } }[lang][s.kind || 'land'] }
+const STRIKE_SUFFIX = { ko: { hit: '', intercepted: ', 요격', intercepted_damage: ', 요격 · 피해', alert: ', 공격 경보' }, en: { hit: '', intercepted: ', intercepted', intercepted_damage: ', intercepted · damage', alert: ', attack alert' } }
+const strikeName = (s, lang) => { const n = (lang === 'ko' && STRIKE.ko[s.name]) || s.name, base = s.kind === 'sea' ? (lang === 'ko' ? `${n} 앞바다` : `Off ${n}`) : n; return base + (STRIKE_SUFFIX[lang][strikeState(s)] ?? '') }
 
 const forCountry = (items, iso) => items.filter(i => i.isos.includes(iso))
 
@@ -219,4 +239,4 @@ async function fetchReports() {
 const queueTranslations = (reports = state.reports) => translate.queueTitles([...reports].sort((a, b) => (a.level === 'rumor') - (b.level === 'rumor') || b.at - a.at).map(r => r.title))
 const osintFor = iso => ({ official: state.official.filter(i => i.iso === iso), reports: forCountry(state.reports, iso), strikes: state.strikes, officialAt: state.officialAt, reportsAt: state.reportsAt })
 
-module.exports = { notFuture, parseGkg, unzipFirst, fileTimes, LABELS: T, ago, isFresh, similar, words, esc, snapshot: () => state, labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, newsList, strikeIn, strikesOf, strikeName, fetchOfficial, fetchReports, queueTranslations, osintFor }
+module.exports = { notFuture, parseGkg, unzipFirst, fileTimes, LABELS: T, ago, isFresh, similar, words, esc, snapshot: () => state, labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, newsList, strikeKind, strikeState, strikeIn, strikesOf, strikeName, fetchOfficial, fetchReports, queueTranslations, osintFor }

@@ -190,7 +190,7 @@ test('공격 보도 위치를 목록으로도 적고, 못 찾은 것을 없었�
   for (const w of ['공격이 보도된 곳', '다마스쿠스', '두바이 앞바다', '리야드, 요격', '언론 보도에 나온 도시 기준 · 위치 미검증']) assert.ok(html.includes(w), w)
   assert.ok(renderIndex({ ...base, lang: 'en', strikes: [hit('Damascus', 'land')] }).includes('City named in news reports · location unverified'))
   assert.ok(html.indexOf('공격이 보도된 곳') < html.indexOf('새로 들어온 보도')); assert.doesNotMatch(html, /<x>/)
-  assert.match(html, /흰 원/); assert.doesNotMatch(renderIndex({ ...base, strikes: [hit('Damascus', 'land')] }), /흰 원/); assert.doesNotMatch(html, /별은/)
+  assert.match(html, /원 색: 빨강 피격 · 주황 요격\+파편·피해 · 노랑 공격 경보 · 초록 요격·방어\(피해 보도 없음\) · 흰색 공격 보도 없음/); assert.doesNotMatch(renderIndex({ ...base, strikes: [hit('Damascus', 'land')] }), /원 색:/); assert.doesNotMatch(html, /별은/)
   assert.match(renderIndex({ ...base, strikes: [] }), /공격이 없었다는 뜻은 아닙니다/); assert.match(renderIndex({ ...base, news: null, strikes: null }), /공격 보도: 확인 안 됨/)
 })
 test('시각은 한 도시로 정해 두지 않고, 보는 사람이 고른 나라로 보여 준다', () => {
@@ -336,4 +336,14 @@ test('나라 화면의 공항 목록은 최근 7일 자료라고 적고, 7일이
   assert.match(ko, /리야드.*RUH.*1분 전.*1곳/s); assert.match(ko, /최근 7일 자료입니다/); assert.match(en, /From the last 7 days/); assert.doesNotMatch(ko, /48시간|720시간/)
   const old = page({ lang: 'ko', legs: [leg(NOW - 8 * 24 * H)], legsAt: NOW })
   assert.match(old, /리야드[\s\S]*?확인하지 못했습니다/); assert.doesNotMatch(old, /비행 확인/)
+})
+
+test('공격 보도 목록과 지도 점은 요격+피해·요격·경보·피격을 상태로 구분해 적는다', () => {
+  const base = { lang: 'ko', siteUrl: SITE, rows: {}, now: NOW, news: [] }
+  const at = (name, kind, status, title) => ({ name, kind, status, coords: [46.7, 24.7], title, url: 'https://a.net/1', source: 'a.net', at: NOW - H, count: 1 })
+  const ko = renderIndex({ ...base, strikes: [at('Riyadh', 'stopped', 'intercepted_damage', 'Two women killed by falling shrapnel from intercepted Houthi missile in Riyadh: Civil Defense'), at('Doha', 'land', 'alert', 'Drone attack alert in Doha')] })
+  assert.ok(ko.includes('리야드, 요격 · 피해')); assert.ok(ko.includes('도하, 공격 경보')); assert.ok(ko.includes('class="hit stopped intercepted_damage"')); assert.ok(ko.includes('class="hit land alert"'))
+  const en = renderIndex({ ...base, lang: 'en', strikes: [at('Riyadh', 'stopped', 'intercepted_damage', 'x')] })
+  assert.ok(en.includes('Riyadh, intercepted · damage')); assert.ok(en.includes('Circle colours: red struck · orange intercepted with shrapnel or damage · yellow attack alert · green intercepted, no damage reported · white no attack reported.'))
+  assert.doesNotMatch(renderIndex({ ...base, strikes: [at('Gaza', 'land', 'hit', 'x')] }), /원 색:/, '피격만 있으면 색 설명을 덧붙이지 않는다')
 })

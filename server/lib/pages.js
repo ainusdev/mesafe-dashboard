@@ -6,7 +6,7 @@ const ZONES = require('../data/timezones.json')
 const INFO = require('./info')
 const fs = require('fs')
 const path = require('path')
-const { renderOsint, newsList, strikeName, isFresh, LABELS: osintText } = require('./osint')
+const { renderOsint, newsList, strikeName, strikeState, isFresh, LABELS: osintText } = require('./osint')
 const { getKo } = require('./translate')
 const { relTag, LIVE } = require('./time')
 const { HOME, viewOf, renderMap } = require('./map')
@@ -40,7 +40,7 @@ const T = {
     stamp: d => `${d.toISOString().slice(5, 10).replace('-', '/')} ${d.toISOString().slice(11, 13)}:00 UTC`, ogCountry: n => `${n} safety status & airport routes | MESAFE`,
     counts: (a, b, c) => `Last 24 hours: ${a} news reports, ${b} rumors (unconfirmed), ${c} heat spots`, other: '한국어',
     cols: ['Country', 'US advice', 'News reports', 'Rumors', 'Heat spots'], unk: 'not confirmed', noteOne: 'The level is from the US State Department. Your own government may advise differently.',
-    alarm: 'Attacks reported', hold: 'Pause', hitsH: 'Where attacks were reported', hitsNote: 'Red circles are cities that news outlets named in attack reports in the last 24 hours. City named in news reports · location unverified. Times show when the article entered the news feed.', hitsStopped: 'A white circle means the attack was reported as intercepted.', hitsNone: 'We found no news headline in the last 24 hours that names an attacked city. That does not mean there were no attacks.', hitsUnknown: 'Attack reports: not confirmed. The news feed has not answered recently.',
+    alarm: 'Attacks reported', hold: 'Pause', hitsH: 'Where attacks were reported', hitsNote: 'Circles are cities that news outlets named in attack reports in the last 24 hours. City named in news reports · location unverified. Times show when the article entered the news feed.', hitsStates: 'Circle colours: red struck · orange intercepted with shrapnel or damage · yellow attack alert · green intercepted, no damage reported · white no attack reported.', hitsNone: 'We found no news headline in the last 24 hours that names an attacked city. That does not mean there were no attacks.', hitsUnknown: 'Attack reports: not confirmed. The news feed has not answered recently.',
     step: (n, words) => words, fresh: 'Latest reports', freshUnknown: 'Latest reports: not confirmed. The news feed has not answered recently.', freshNone: 'No new reports in the last 24 hours.', byCountry: 'By country', rep: n => `News <b>${n}</b>`, rum: n => `Rumors ${n}`,
   },
   ko: {
@@ -60,7 +60,7 @@ const T = {
     stamp: d => { const k = new Date(d.getTime() + 9 * HOUR).toISOString(); return `${k.slice(5, 10).replace('-', '/')} ${k.slice(11, 13)}시 한국시간` }, ogCountry: n => `${n} 현재 안전 상황·공항 안내 | MESAFE`,
     counts: (a, b, c) => `최근 24시간: 언론 보도 ${a}, 루머 ${b}(미확인), 위성 열점 ${c}`, other: 'English',
     cols: ['나라', '미국 정부 안내', '언론 보도', '루머', '열점'], unk: '확인 안 됨', noteOne: '단계는 미국 국무부 기준입니다. 한국 외교부 경보와 다를 수 있습니다.',
-    alarm: '공격 보도', hold: '흐름 멈추기', hitsH: '공격이 보도된 곳', hitsNote: '붉은 원은 최근 24시간 동안 언론이 공격을 보도한 도시입니다. 언론 보도에 나온 도시 기준 · 위치 미검증. 시각은 기사가 뉴스 자료에 들어온 때입니다.', hitsStopped: '흰 원은 막아 냈다고 보도된 곳입니다.', hitsNone: '최근 24시간 뉴스 제목에서 공격받은 도시 이름을 찾지 못했습니다. 공격이 없었다는 뜻은 아닙니다.', hitsUnknown: '공격 보도: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.',
+    alarm: '공격 보도', hold: '흐름 멈추기', hitsH: '공격이 보도된 곳', hitsNote: '원 표시는 최근 24시간 동안 언론이 공격을 보도한 도시입니다. 언론 보도에 나온 도시 기준 · 위치 미검증. 시각은 기사가 뉴스 자료에 들어온 때입니다.', hitsStates: '원 색: 빨강 피격 · 주황 요격+파편·피해 · 노랑 공격 경보 · 초록 요격·방어(피해 보도 없음) · 흰색 공격 보도 없음.', hitsNone: '최근 24시간 뉴스 제목에서 공격받은 도시 이름을 찾지 못했습니다. 공격이 없었다는 뜻은 아닙니다.', hitsUnknown: '공격 보도: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.',
     step: (n, words) => `${n}단계 ${{ 1: '일반 주의', 2: '주의 강화', 3: '여행 재검토', 4: '여행 금지' }[n] || words}`, fresh: '새로 들어온 보도', freshUnknown: '새 보도: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.', freshNone: '최근 24시간 동안 새 보도가 없습니다.', byCountry: '나라별', rep: n => `보도 <b>${n}</b>`, rum: n => `루머 ${n}`,
   },
 }
@@ -88,7 +88,7 @@ const ANALYTICS = `<script async src="https://www.googletagmanager.com/gtag/js?i
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-ev]');if(!b)return;const ev=b.dataset.ev,s=document.getElementById('sum');gtag('event',ev,{page_path:location.pathname});if(!s||(ev!=='share'&&ev!=='copy'))return;const text=s.textContent;if(ev==='share'&&navigator.share){try{await navigator.share({text})}catch{}return}try{await navigator.clipboard.writeText(text);b.textContent=b.dataset.done}catch{s.parentElement.open=true}})</script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"${SITE.cloudflareAnalyticsToken}"}'></script>`
 
-const pinNote = (t, strikes) => `${t.hitsNote}${strikes.some(s => s.kind === 'stopped') ? ` ${t.hitsStopped}` : ''}`
+const pinNote = (t, strikes) => `${t.hitsNote}${strikes.some(s => strikeState(s) !== 'hit') ? ` ${t.hitsStates}` : ''}`
 const levelOf = advice => +(/Level (\d)/.exec(advice || '')?.[1] || 0)
 const stepText = (t, advice) => (advice ? `<span class="s s${levelOf(advice)}">${esc(t.step(levelOf(advice), advice))}</span>` : `<span class="s s0">${t.unk}</span>`)
 // 어디에 있는지 추적하지 않는다. 보는 사람이 고르고, 고른 나라는 그 사람 브라우저에만 남는다.
