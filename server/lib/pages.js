@@ -1,7 +1,7 @@
 // 검색으로 들어오는 사람을 위한 나라별 글 페이지. 자료를 받아 HTML 을 돌려주는 순수 함수와 경로 연결만 둔다.
 const COUNTRIES = require('../data/countries.json')
 const SITE = require('../data/site.json')
-const { ADS, CUP } = require('./ads')
+const { ADS, VERIFY, CUP } = require('./ads')
 const ZONES = require('../data/timezones.json')
 const INFO = require('./info')
 const fs = require('fs')
@@ -145,7 +145,7 @@ ${LANGS.map(l => `<link rel="alternate" hreflang="${l}" href="${siteUrl}/${l}${p
 <meta property="og:type" content="website"><meta property="og:site_name" content="MESAFE"><meta property="og:locale" content="${LOCALE[lang]}"><meta property="og:locale:alternate" content="${LOCALE[other]}"><meta property="og:title" content="${esc(ogTitle)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${ogImage}"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(ogTitle)}"><meta name="twitter:description" content="${esc(desc)}"><meta name="twitter:image" content="${ogImage}">`}
 ${jsonLd && !secret ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>\n` : ''}
-<style>${CSS}</style>${secret ? '' : ADS.head}</head><body>
+<style>${CSS}</style>${secret ? '' : ADS.head}${VERIFY.meta}</head><body>
 ${alarm}${hero ? `<header class="hero${hero.small ? ' small' : ''}"><div class="over"><div class="top">${bar}<h1>${esc(hero.title)}</h1>${hero.line ? `<div class="line">${hero.line}</div>` : ''}</div></div>${hero.map}</header>` : `<header class="top">${bar}</header>`}
 <main${hero ? '' : ' class="text"'}>${body}</main>
 ${ADS.box(kind, lang)}<footer><p>${t.support}</p><p><a class="give" data-ev="donate" href="${esc(SITE.coffeeUrl)}" rel="noopener">${t.coffee}</a></p>
