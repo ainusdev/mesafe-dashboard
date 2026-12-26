@@ -41,10 +41,16 @@ function line(i, lang) {
   const when = i.at ? ` · ${new Date(i.at).toISOString().slice(0, i.dateOnly ? 10 : 16).replace('T', ' ')}${i.dateOnly ? '' : ' UTC'}` : ''
   return `<b>[${LABELS[lang][i.level]}]</b> <a href="${esc(i.url)}">${esc(String(i.title).slice(0, 200))}</a>\n${esc(i.source)}${i.state ? ` · ${LABELS[lang].state}` : ''}${when}`
 }
-function digest(items, lang, head, siteUrl) {
+// 고른 나라 가운데 이 소식에 나온 나라의 페이지로 잇는다
+function pageLinks(items, sub, siteUrl) {
+  const isos = new Set(items.flatMap(i => (i.iso ? [i.iso] : i.isos)))
+  return COUNTRIES.filter(c => isos.has(c.iso) && sub.countries.includes(c.iso)).map(c => `<a href="${esc(siteUrl)}/${sub.lang}/${c.slug}">${c.name[sub.lang]}</a>`).join(' · ')
+}
+function digest(items, sub, head, siteUrl) {
+  const { lang } = sub
   const sorted = [...items].sort((a, b) => RANK.indexOf(b.level) - RANK.indexOf(a.level) || b.at - a.at), max = CONFIG.maxItemsPerMessage
   const more = sorted.length > max ? [`<a href="${esc(siteUrl)}/${lang}">${T[lang].more(sorted.length - max)}</a>`] : []
-  return [`<b>MESAFE · ${head}</b>`, ...sorted.slice(0, max).map(i => line(i, lang)), ...more].join('\n\n')
+  return [`<b>MESAFE · ${head}</b>`, ...sorted.slice(0, max).map(i => line(i, lang)), ...more, `🗺 ${pageLinks(items, sub, siteUrl)}`].join('\n\n')
 }
 
 function nowText(sub, { osint, now, siteUrl }) {
@@ -53,7 +59,7 @@ function nowText(sub, { osint, now, siteUrl }) {
   const offOk = isFresh('official', osint.officialAt, now), repOk = isFresh('reports', osint.reportsAt, now)
   const items = [...(offOk ? osint.official : []), ...(repOk ? osint.reports : [])].filter(i => matches(sub, i))
   const unknown = [!offOk && sub.levels.includes('official') && l.offUnknown, !repOk && sub.levels.some(x => x !== 'official') && l.repUnknown].filter(Boolean)
-  return [items.length || !unknown.length ? (items.length ? digest(items, sub.lang, t.current, siteUrl) : t.none) : '', ...unknown].filter(Boolean).join('\n\n')
+  return [items.length || !unknown.length ? (items.length ? digest(items, sub, t.current, siteUrl) : t.none) : '', ...unknown].filter(Boolean).join('\n\n')
 }
 
 // 받은 말 하나 → 새 구독 목록과 보낼 답. 1:1 대화만 받는다.
@@ -61,7 +67,7 @@ function handle(update, subs, ctx) {
   const cq = update.callback_query, m = cq ? cq.message : update.message
   if (!m || m.chat?.type !== 'private') return { subs, calls: [] }
   const id = m.chat.id, sub = subs[id] || newSub((cq || m).from?.language_code)
-  const say = (text, s, extra) => ({ method: 'sendMessage', params: { chat_id: id, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...extra } })
+  const say = (text, extra) => ({ method: 'sendMessage', params: { chat_id: id, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...extra } })
   if (cq) {
     const [kind, value] = String(cq.data || '').split(':')
     const next = kind === 'l' ? { ...sub, levels: toggle(sub.levels, value, LEVELS) }
@@ -72,8 +78,12 @@ function handle(update, subs, ctx) {
       { method: 'editMessageText', params: { chat_id: id, message_id: m.message_id, text: T[next.lang].panel, reply_markup: keyboard(next) } },
     ] }
   }
-  const cmd = String(m.text || '').trim().split(/[\s@]/)[0]
-  if (cmd === '/start' || cmd === '/settings') return { subs: { ...subs, [id]: sub }, calls: [say(T[sub.lang].panel, sub, { reply_markup: keyboard(sub) })] }
+  const [first, arg] = String(m.text || '').trim().split(/\s+/), cmd = first.split('@')[0]
+  if (cmd === '/start' || cmd === '/settings') {
+    // 사이트 버튼으로 오면 /start SA 처럼 나라가 붙어 온다
+    const next = ISOS.includes(arg) ? { ...sub, countries: ISOS.filter(x => x === arg || sub.countries.includes(x)) } : sub
+    return { subs: { ...subs, [id]: next }, calls: [say(T[next.lang].panel, { reply_markup: keyboard(next) })] }
+  }
   if (cmd === '/stop') { const { [id]: _gone, ...rest } = subs; return { subs: rest, calls: [say(T[sub.lang].stop)] } }
   if (cmd === '/now') return { subs, calls: [say(nowText(sub, ctx))] }
   return { subs, calls: [say(T[sub.lang].help)] }
@@ -97,7 +107,7 @@ function pickNew({ official, reports, officialAt, reportsAt }, sent, now) {
 function alertsFor(subs, fresh, siteUrl) {
   return Object.entries(subs).flatMap(([chat_id, sub]) => {
     const mine = fresh.filter(i => matches(sub, i))
-    return mine.length ? [{ chat_id, text: digest(mine, sub.lang, T[sub.lang].new, siteUrl), parse_mode: 'HTML', link_preview_options: { is_disabled: true }, disable_notification: mine.every(i => CONFIG.silentLevels.includes(i.level)) }] : []
+    return mine.length ? [{ chat_id, text: digest(mine, sub, T[sub.lang].new, siteUrl), parse_mode: 'HTML', link_preview_options: { is_disabled: true }, disable_notification: mine.every(i => CONFIG.silentLevels.includes(i.level)) }] : []
   })
 }
 
@@ -134,10 +144,12 @@ function startTelegram({ token, siteUrl, file, log }) {
   const safe = (m, level) => log(String(m).split(token).join('<token>'), level)
   const call = (method, params) => axios.post(`https://api.telegram.org/bot${token}/${method}`, params, { timeout: 65000 }).then(r => r.data.result)
   const bot = createBot({ call, file, siteUrl, log: safe })
+  bot.name = null // 사이트가 이 이름으로 버튼을 만든다
   ;(async () => {
+    while (!bot.name) bot.name = await call('getMe', {}).then(me => me.username).catch(e => { safe(`getMe: ${e.message}`, 'error'); return new Promise(r => setTimeout(r, 30000)) })
+    safe(`ready @${bot.name}`)
     for (;;) await bot.step().catch(e => { safe(`getUpdates: ${e.message}`, 'error'); return new Promise(r => setTimeout(r, 10000)) })
   })()
-  safe('started')
   return bot
 }
 

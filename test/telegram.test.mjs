@@ -88,3 +88,14 @@ test('봇은 답하고 저장하며, 차단한 사람은 지우고, 같은 알�
   await bot.notify()
   assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).subs, {})
 })
+test('사이트의 버튼으로 들어오면 그 나라가 골라져 있고, 원래 고른 것은 그대로다', () => {
+  const a = handle(msg('/start SA'), {}, ctx).subs[7]
+  assert.deepEqual(a.countries, ['SA'])
+  const b = handle(msg('/start QA'), { 7: { lang: 'en', levels: ['official'], countries: ['SA'] } }, ctx).subs[7]
+  assert.deepEqual(b, { lang: 'en', levels: ['official'], countries: ['SA', 'QA'] })
+  assert.deepEqual(handle(msg('/start <x>'), {}, ctx).subs[7].countries, [])
+})
+test('알림에는 고른 나라의 사이트 페이지로 가는 길이 있다', () => {
+  const [m] = alertsFor({ 1: { lang: 'ko', levels: ['reported'], countries: ['SA'] } }, [rep('reported', 'Port closed in Jeddah', ['SA', 'YE'])], ctx.siteUrl)
+  assert.match(m.text, /https:\/\/mesafe\.ainus\.dev\/ko\/saudi-arabia/); assert.doesNotMatch(m.text, /ko\/yemen/)
+})

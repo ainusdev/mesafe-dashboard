@@ -65,3 +65,8 @@ test('목록은 한눈에 보는 상황판이고, 모르는 것은 모른다고 
   const html = renderIndex({ lang: 'ko', siteUrl: SITE, rows: { SA: row, IQ: dark } })
   assert.match(html, /Level 3: Reconsider Travel/); assert.match(html, /확인 안 됨/)
 })
+test('봇이 켜져 있을 때만 텔레그램 알림 버튼을 보여 준다', () => {
+  assert.match(page({ botName: 'mesafe_bot' }), /https:\/\/t\.me\/mesafe_bot\?start=SA"/)
+  assert.doesNotMatch(page(), /t\.me/)
+  assert.match(renderIndex({ lang: 'ko', siteUrl: SITE, botName: 'mesafe_bot' }), /https:\/\/t\.me\/mesafe_bot"/)
+})
