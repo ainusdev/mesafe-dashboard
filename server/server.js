@@ -18,6 +18,7 @@ const { initFirestore,
 const { fetchAirports }                           = require('./lib/airports')
 const { fetchAircraft }                           = require('./lib/aircraft')
 const { fetchFIRMS, deduplicateFires }             = require('./lib/fires')
+const { mountWeb }                                = require('./lib/web')
 const { fetchAirspaceStatus, getCachedAirspaceStatus }  = require('./lib/notam')
 
 // ─── Express + Socket.io ──────────────────────────────────────────────────────
@@ -35,8 +36,10 @@ const io = new Server(server, {
 
 app.use(cors())
 app.use(express.json())
+mountWeb(app, process.env.WEB_DIR)
 
 const PORT = process.env.PORT || 3001
+const HOST = process.env.HOST   // 비우면 모든 주소. 이 맥에서만 받을 때는 127.0.0.1
 // 안전망 브로드캐스트: fetch 시 이미 io.emit()하므로 긴 주기로만 (기본 5분)
 const BROADCAST_MS = parseInt(process.env.SOCKET_BROADCAST_INTERVAL_MS) || 300_000
 
@@ -84,7 +87,7 @@ async function bootstrap() {
     }
 
     // ─── [원본 배너 디자인 유지] ───
-    server.listen(PORT, () => {
+    server.listen(PORT, HOST, () => {
       console.log(`
 ╔══════════════════════════════════════════╗
 ║  MESAFE   // CONFLICT MONITOR — BACKEND  ║
@@ -118,11 +121,13 @@ function startPollingCycles() {
   doFetchAirports().catch(e => dlog(`airports err: ${e.message}`))
   doFetchAircraft().catch(e => dlog(`aircraft err: ${e.message}`))
   doFetchFIRMS().catch(e => dlog(`fires err: ${e.message}`))
-  doFetchAirspace().catch(e => dlog(`airspace err: ${e.message}`))
+  // FlightAware 화면을 읽는 일이라 끌 수 있게 둔다. 끄면 공항은 모두 '확인 안 됨'
+  const airspaceOn = process.env.AIRSPACE_ENABLED !== 'false'
+  if (airspaceOn) doFetchAirspace().catch(e => dlog(`airspace err: ${e.message}`))
 
   schedule(doFetchAircraft, acInt, 'OpenSky')
   schedule(doFetchFIRMS, fiInt, 'FIRMS')
-  schedule(doFetchAirspace, asInt, 'Airspace')
+  if (airspaceOn) schedule(doFetchAirspace, asInt, 'Airspace')
 }
 
 async function doFetchAircraft() {
