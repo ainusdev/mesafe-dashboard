@@ -8,6 +8,7 @@ const { layout, esc } = require('./pages')
 const { WAYS, WORLD } = require('./map')
 const { A, land, nation, country, resolve, suggest } = require('./places')
 const { REGION, HOUR, fresh, hongKongLegs, seenLegs, addLegs, findWays } = require('./legs')
+const { RULES: BORDER, byLand, waysOut } = require('./borders')
 const { airlines } = CONFIG, RAD = Math.PI / 180
 
 // ─── 화면 ────────────────────────────────────────────────────────────────────
@@ -21,6 +22,9 @@ const T = {
     open: '지금 한국까지 길이 확인된 나라', before: '예약하기 전에', checks: ['좌석과 요금은 알 수 없습니다. 항공사에 확인하세요.', '갈아탈 시간이 되는지, 거치는 나라에 비자가 필요한지도 확인하세요. 저희는 확인하지 않았습니다.'],
     ago: m => (m < 60 ? `${Math.max(1, m)}분 전` : `${Math.round(m / 60)}시간 전`), arrive: '홍콩공항 도착', depart: '홍콩공항 출발', via: '홍콩공항 자료로 확인', seen: '비행 중 확인', late: m => `${m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60 ? `${m % 60}분 ` : ''}` : `${m}분 `}늦음`, level: n => `미국 정부 안내 ${n}단계`,
     source: (hk, sd) => `자료: <a href="${hk}" rel="noopener">홍콩공항</a>, 비행기 위치 <a href="https://adsb.lol" rel="noopener">adsb.lol</a>(<a href="https://opendatacommons.org/licenses/odbl/1-0/" rel="noopener">ODbL</a>), 노선표 <a href="${sd}" rel="noopener">standing-data</a>. '비행 중 확인'은 비행기 위치와 공개 노선표를 맞춰 본 것이라 틀릴 수 있습니다. 화물기는 뺐습니다.`,
+    outH: '이웃 나라로 나가서 가는 길', outLead: g => `${g}까지 바로 이어지는 길은 지금 확인되지 않았습니다. 이웃 나라를 거치는 길은 있습니다.`, outTo: c => `${c}${ro(c)} 나가기`, hasOut: '이웃 나라를 거치는 길 확인', plane: '비행기', road: '육로', post: '이름 모르는 검문소', go: '검문소 지도',
+    landH: '육로로 넘어가는 국경', landCheck: '국경을 넘기 전에 열렸는지, 비자가 필요한지, 차를 가지고 나갈 수 있는지 확인하세요. 저희는 확인하지 않았습니다.', state: { open: '열려 있다고 안내됨', old: '몇 달 전 안내로는 열려 있음', closed: '닫혔다고 안내됨', mixed: '안내가 엇갈림', unknown: '열렸는지 확인 안 됨' }, day: d => `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`,
+    landSource: '국경 위치는 <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a>, 국경 안내는 <a href="https://www.gov.uk/foreign-travel-advice" rel="noopener">영국 외교부</a>에서 가져옵니다.',
     all: '하늘에 뜬 비행기 모두 보기', help: '<a class="call" href="tel:+82-2-3210-0404">영사안전콜센터(24시간) +82-2-3210-0404</a>', map: names => `${names} 길을 그린 지도`, photo: '사진 NASA',
   },
   en: {
@@ -32,9 +36,14 @@ const T = {
     open: 'Countries with a confirmed way to South Korea', before: 'Before you book', checks: ['We do not know seats or fares. Check with the airline.', 'Check that you have time to change planes and whether you need a transit visa. We have not checked these.'],
     ago: m => (m < 60 ? `${Math.max(1, m)} min ago` : `${Math.round(m / 60)} h ago`), arrive: 'arrived at Hong Kong', depart: 'left Hong Kong', via: 'confirmed by Hong Kong airport data', seen: 'seen in flight', late: m => `${m} min late`, level: n => `US advice level ${n}`,
     source: (hk, sd) => `Data: <a href="${hk}" rel="noopener">Hong Kong airport</a>, aircraft positions <a href="https://adsb.lol" rel="noopener">adsb.lol</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" rel="noopener">ODbL</a>), routes <a href="${sd}" rel="noopener">standing-data</a>. "Seen in flight" matches a position with a public route table and can be wrong. Cargo flights are left out.`,
+    outH: 'Through a neighbouring country', outLead: g => `No direct or one-stop route to ${g} is confirmed right now. There are routes through a neighbouring country.`, outTo: c => `Leave through ${c}`, hasOut: 'Confirmed through a neighbour', plane: 'By air', road: 'By land', post: 'Unnamed crossing', go: 'Map of the crossing',
+    landH: 'Land borders you could cross', landCheck: 'Before you go, check that the border is open, whether you need a visa and whether you can take your car. We have not checked these.', state: { open: 'Reported open', old: 'Open when last reported, months ago', closed: 'Reported closed', mixed: 'Reports disagree', unknown: 'Not confirmed open' }, day: d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
+    landSource: 'Crossings from <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a>, border advice from <a href="https://www.gov.uk/foreign-travel-advice" rel="noopener">UK FCDO</a>.',
     all: 'See all aircraft', help: '<a href="https://travel.state.gov/" rel="noopener">US Department of State</a><a href="https://www.gov.uk/foreign-travel-advice" rel="noopener">UK foreign travel advice</a>', map: names => `Map of the route ${names}`, photo: 'Photo: NASA',
   },
 }
+// '오만으로', '카타르로'처럼 받침에 맞춘다
+const ro = w => { const f = (w.charCodeAt(w.length - 1) - 0xac00) % 28; return f > 0 && f !== 8 ? '으로' : '로' }
 const TABLE_PAGE = 'https://github.com/vradarserver/standing-data'
 const cities = way => [way[0].from, ...way.map(l => l.to)]
 const title = (way, lang) => cities(way).map(c => A[c][lang]).join(' → ')
@@ -47,6 +56,11 @@ function proof(l, lang, now) {
 }
 const item = (way, lang, now, extra = '') => `<li><strong>${titleHtml(way, lang)}</strong>${way.map(l => proof(l, lang, now)).join('')}${extra}</li>`
 
+// 국경 하나: 검문소 이름과 지도, 열렸는지, 정부 글 원문
+function roadHtml(n, lang) {
+  const t = T[lang], posts = n.posts.slice(0, BORDER.maxShown).map(p => `<span>${esc(p[lang] || p.en || t.post)} <a href="${esc(BORDER.map + [...p.at].reverse().join(','))}" rel="noopener">${t.go}</a></span>`).join('')
+  return `${posts}<span class="st ${n.state}">${t.state[n.state]}</span>${n.quotes.map(q => `<span class="quote"><q lang="en">${esc(q.text)}</q> <a href="${esc(q.url)}" rel="noopener">${BORDER.uk.source[lang]}, ${`${new Date(q.at).getUTCFullYear() === new Date().getUTCFullYear() ? '' : `${new Date(q.at).getUTCFullYear()}${lang === 'ko' ? '년' : ''} `}${t.day(new Date(q.at))}`}</a></span>`).join('')}`
+}
 // 길 하나만 그린다. 비행기는 그 길에 있는 것만 나온다.
 function wayMap(way, lang) {
   const V = [WAYS, WORLD].find(v => cities(way).every(c => { const [x, y] = v.at(A[c].at); return x > 0 && x < v.w && y > 0 && y < v.h })); if (!V) return ''
@@ -72,11 +86,11 @@ f.addEventListener('submit',e=>{e.preventDefault();const v=q.value.trim();if(v){
 q.addEventListener('input',()=>{const n=++k,v=q.value.trim();if(!v){L.innerHTML=all;return}fetch('/${lang}/places?q='+encodeURIComponent(v)).then(r=>r.ok?r.text():Promise.reject()).then(h=>{if(n===k)L.innerHTML=h}).catch(()=>{})});
 document.addEventListener('click',e=>{if(!e.target.closest('.pick'))document.querySelectorAll('.pick[open]').forEach(d=>{d.open=false})})}`
 
-function renderWays({ lang, siteUrl, legs, checkedAt, now, levels = {}, from, to }) {
+function renderWays({ lang, siteUrl, legs, checkedAt, now, levels = {}, notices = [], from, to }) {
   const t = T[lang], me = REGION.includes(from) ? from : '', goal = resolve(to, lang), known = fresh(checkedAt, now), raw = String(to || '').trim().slice(0, 60), typed = { near: t.near, country: goal.label, airport: `${goal.label} ${goal.airports?.[0]}` }[goal.kind] || raw
   const sorted = [...REGION].sort((a, b) => nation(a, lang).localeCompare(nation(b, lang), lang))
   // 길이 확인된 곳은 표시만 한다. 위로 올리면 나머지는 못 간다는 뜻으로 읽힌다.
-  const mark = c => { if (!me || !known || c === me) return ''; const w = findWays({ from: me, to: c, legs, now, levels }); return c === 'near' ? '' : w.direct.length ? t.hasDirect : w.stops.length ? t.hasStop : '' }
+  const mark = c => { if (!me || !known || c === me) return ''; const w = findWays({ from: me, to: c, legs, now, levels }); return c === 'near' ? '' : w.direct.length ? t.hasDirect : w.stops.length ? t.hasStop : waysOut({ from: me, to: c, legs, now, levels, notices }).length ? t.hasOut : '' }
   const wanted = CONFIG.suggest.map(g => ({ title: g.title[lang], items: g.to.map(c => (c === 'near' ? { value: c, label: t.near, sub: t.nearSub } : { ...country(c, lang), mark: mark(c) })) }))
   const form = `<form class="find" action="/${lang}/ways"><button class="trap" tabindex="-1" aria-hidden="true"></button>
 ${picker({ name: 'from', label: t.from, ask: t.fromPick, value: me, shown: me && nation(me, lang), groups: [{ items: sorted.map(c => country(c, lang)) }] })}
@@ -84,18 +98,21 @@ ${picker({ name: 'to', label: t.to, ask: t.toPick, value: goal.kind === 'none' ?
 <script>${PICK_JS(lang)}</script>`
   const list = (ways, extra = () => '') => `<ul class="ways">${ways.map(w => item(w, lang, now, extra(w))).join('')}</ul>`
   const level = ([l]) => (levels[land(l.to)] ? `<span>${esc(nation(land(l.to), lang))}, ${t.level(levels[land(l.to)])}</span>` : '')
+  const step = (head, html) => `<li><b>${head}</b>${html}</li>`
+  const chain = outs => outs.map(o => `<li class="out"><h3>${esc(t.outTo(nation(o.to, lang)))}</h3><span>${t.level(levels[o.to])}</span><ol>${step(`${esc(nation(me, lang))} → ${esc(nation(o.to, lang))}`, `${o.air.map(l => `<div><em>${t.plane}</em><strong>${titleHtml([l], lang)}</strong>${proof(l, lang, now)}</div>`).join('')}${o.land ? `<div><em>${t.road}</em>${roadHtml(o.land, lang)}</div>` : ''}`)}${step(titleHtml(o.onward, lang), o.onward.map(l => proof(l, lang, now)).join(''))}</ol></li>`).join('')
+  const borders = done => { const list = byLand({ from: me, levels, notices, now }).filter(n => !done.some(o => o.land?.to === n.to)), any = list.length || done.some(o => o.land); return `${list.length ? `<h2>${t.landH}</h2><ul class="ways">${list.map(n => `<li><strong>${esc(nation(n.to, lang))}</strong><span>${t.level(levels[n.to])}</span>${roadHtml(n, lang)}</li>`).join('')}</ul>` : ''}${any ? `<p>${t.landCheck}</p><p class="note">${t.landSource}</p>` : ''}` }
   const nearby = (w, always) => (w.near.length || always ? `<h2>${t.nearH}</h2>${w.near.length ? list(w.near.map(l => [l]), level) : `<p>${t.nearNone}</p>`}` : '')
   const answer = () => {
     if (goal.kind === 'unknown') return `<p class="big">${t.noPlace(esc(typed))}</p>${goal.hints.length ? `<p class="go">${goal.hints.map(h => `<a href="/${lang}/ways?from=${me}&amp;to=${encodeURIComponent(h)}">${esc(h)}</a>`).join('')}</p>` : ''}`
     if (!known) return `<p class="big">${t.stale}</p>`
-    const near = goal.kind === 'near', w = findWays({ from: me, to: near ? 'near' : goal.airports, legs, now, levels }), best = near ? w.near.map(l => [l])[0] : w.direct[0] || w.stops[0]
-    const main = near ? '' : !best ? `<p class="big">${t.none}</p>` : `<h2>${t.direct}</h2>${w.direct.length ? list(w.direct) : `<p>${t.directNone}</p>`}${w.stops.length ? `<h2>${t.stops}</h2>${list(w.stops)}` : ''}`
+    const near = goal.kind === 'near', w = findWays({ from: me, to: near ? 'near' : goal.airports, legs, now, levels }), outs = near || w.direct.length || w.stops.length ? [] : waysOut({ from: me, to: goal.kind === 'country' ? land(goal.airports[0]) : goal.airports, legs, now, levels, notices }), first = outs[0]?.air.find(l => l.to === outs[0].onward[0].from), used = new Set(outs.flatMap(o => o.air)), best = near ? w.near.map(l => [l])[0] : w.direct[0] || w.stops[0] || (outs[0] && [...(first ? [first] : []), ...outs[0].onward])
+    const main = near ? '' : outs.length ? `<p class="big">${t.outLead(esc(goal.label))}</p><h2>${t.outH}</h2><ul class="ways">${chain(outs)}</ul>` : !best ? `<p class="big">${t.none}</p>` : `<h2>${t.direct}</h2>${w.direct.length ? list(w.direct) : `<p>${t.directNone}</p>`}${w.stops.length ? `<h2>${t.stops}</h2>${list(w.stops)}` : ''}`
     const gone = w.cancelled.length ? `<h2>${t.cancelled}</h2><ul class="ways">${w.cancelled.map(l => `<li><strong>${titleHtml([l], lang)}</strong><span>${esc(airlines[l.airline]?.[lang] || l.airline)} ${esc(l.flight)}</span></li>`).join('')}</ul>` : ''
-    return `${CONFIG.thin.includes(me) ? `<p class="note">${t.thin}</p>` : ''}${best ? wayMap(best, lang) : ''}${main}${nearby(w, near)}${gone}`
+    return `${CONFIG.thin.includes(me) ? `<p class="note">${t.thin}</p>` : ''}${best ? wayMap(best, lang) : ''}${main}${nearby({ near: w.near.filter(l => !used.has(l)) }, near)}${near || !(w.direct.length || w.stops.length) ? borders(outs) : ''}${gone}`
   }
   const links = (head, items) => (items.length ? `<h2>${esc(head)}</h2><p class="go">${items.map(([f, c, name]) => `<a href="/${lang}/ways?from=${f}&amp;to=${c}">${esc(name)}</a>`).join('')}</p>` : '')
   // 어디로 갈지 모르면 지금 있는 나라만 골라도 갈 수 있는 곳이 나온다
-  const fromHere = () => { const ok = wanted.flatMap(g => g.items).filter(i => i.mark); return !known ? `<p class="big">${t.stale}</p>` : `${links(t.fromHere(nation(me, lang)), ok.map(i => [me, i.value, `${i.label}, ${i.mark}`]))}${nearby(findWays({ from: me, to: 'near', legs, now, levels }), true)}` }
+  const fromHere = () => { const ok = wanted.flatMap(g => g.items).filter(i => i.mark); return !known ? `<p class="big">${t.stale}</p>` : `${ok.length ? `<h2>${esc(t.fromHere(nation(me, lang)))}</h2>${[t.hasDirect, t.hasStop, t.hasOut].map(k => [k, ok.filter(i => i.mark === k)]).filter(([, l]) => l.length).map(([k, l]) => `<h3>${k}</h3><p class="go">${l.map(i => `<a href="/${lang}/ways?from=${me}&amp;to=${i.value}">${esc(i.label)}</a>`).join('')}</p>`).join('')}` : ''}${nearby(findWays({ from: me, to: 'near', legs, now, levels }), true)}${borders([])}` }
   const start = () => links(t.open, known ? sorted.filter(c => { const w = findWays({ from: c, to: 'KR', legs, now, levels }); return w.direct.length || w.stops.length }).map(c => [c, 'KR', nation(c, lang)]) : [])
   const body = `<h1>${t.title}</h1><p class="lead">${t.lead(CONFIG.windowHours)}</p>${form}${!me ? start() : goal.kind === 'none' ? fromHere() : answer()}
 <h2>${t.before}</h2><ul class="checks">${t.checks.map(c => `<li>${c}</li>`).join('')}</ul><p class="go">${t.help}</p>

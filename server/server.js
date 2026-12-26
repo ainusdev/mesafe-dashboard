@@ -22,6 +22,7 @@ const { fetchFIRMS, deduplicateFires }             = require('./lib/fires')
 const { mountWeb }                                = require('./lib/web')
 const { mountPages, summarize, levelOf, COUNTRIES } = require('./lib/pages')
 const { createRoutes, mountWays }                 = require('./lib/routes')
+const { createBorders, RULES: BORDER } = require('./lib/borders')
 const { mountFeedback, checkGitHub }             = require('./lib/feedback')
 const { mountPhotos }                             = require('./lib/photos')
 const { fetchOfficial, fetchReports, osintFor }   = require('./lib/osint')
@@ -49,7 +50,7 @@ mountWeb(app, process.env.WEB_DIR, { mapPath: process.env.SITE_URL ? '/map' : un
 if (process.env.SITE_URL) {
   mountPhotos(app)
   mountFeedback(app, { siteUrl: process.env.SITE_URL }); checkGitHub()
-  mountWays(app, () => ({ ...routes.state(), levels: adviceLevels() }), { siteUrl: process.env.SITE_URL })
+  mountWays(app, () => ({ ...routes.state(), ...borders.state(), levels: { ...borders.state().levels, ...adviceLevels() } }), { siteUrl: process.env.SITE_URL })
   mountPages(app, iso => ({ fires: fireData, airports: airportData, firesCheckedAt, osint: osintFor(iso), botName: telegramBot?.name, legs: routes.state().legs, legsAt: routes.state().checkedAt }), { siteUrl: process.env.SITE_URL })
 }
 
@@ -62,7 +63,8 @@ const BROADCAST_MS = parseInt(process.env.SOCKET_BROADCAST_INTERVAL_MS) || 300_0
 
 // 갈 수 있는 길 — 홍콩공항 자료와 비행기 위치에서 실제로 뜬 편을 모은다
 const routes = createRoutes({ file: path.join(__dirname, 'state', 'legs.json'), tableDir: path.join(__dirname, 'cache', 'routes'), log: m => log('Routes', m) })
-const adviceLevels = () => Object.fromEntries(COUNTRIES.map(c => [c.iso, levelOf(summarize(c, { fires: [], osint: osintFor(c.iso) }, Date.now()).advice)]))
+const borders = createBorders({ log: m => log('Borders', m) })
+const adviceLevels = () => Object.fromEntries(COUNTRIES.map(c => [c.iso, levelOf(summarize(c, { fires: [], osint: osintFor(c.iso) }, Date.now()).advice)]).filter(([, n]) => n))
 let aircraftWatchAt = 0
 
 let aircraftData   = []
@@ -127,6 +129,8 @@ function startPollingCycles() {
   if (process.env.SITE_URL) {
     const hongKong = () => routes.fetchHongKong().catch(e => log('Routes', `Hong Kong: ${e.message}`, 'error'))
     hongKong(); setInterval(hongKong, ROUTES.hongKong.everyMs); doFetchAircraft()
+    const roads = () => borders.refresh().catch(e => log('Borders', e.message, 'error'))
+    roads(); setInterval(roads, BORDER.everyMs)
   }
   doFetchFIRMS().catch(e => dlog(`fires err: ${e.message}`))
   // FlightAware 화면을 읽는 일이라 끌 수 있게 둔다. 끄면 공항은 모두 '확인 안 됨'

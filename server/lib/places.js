@@ -21,6 +21,7 @@ const plain = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g,
 const tight = s => plain(s).replace(/ /g, '')
 const keyed = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [tight(k), v]))
 const NATIONS = { ...Object.fromEntries(ISOS.flatMap(iso => [[tight(iso), iso], ...['ko', 'en'].flatMap(l => [nation(iso, l), ...names[l].map(n => n.of(iso))]).map(n => [tight(n), iso])])), ...keyed(CONFIG.alias.countries) }
+const isoOf = name => NATIONS[tight(name)] || ''
 const CITIES = keyed(CONFIG.alias.cities), NEAR = CONFIG.alias.near.map(tight)
 // '도쿄'는 '도쿄 나리타'와 '도쿄 하네다'를 모두 찾는다
 const inCity = (iata, text) => ['ko', 'en'].some(l => { const n = plain(A[iata][l]); return tight(n) === tight(text) || n.startsWith(`${text} `) })
@@ -62,4 +63,4 @@ function suggest(input, lang) {
   const found = INDEX[lang].filter(e => e.keys.some(k => k.startsWith(t)))
   return [...exact, ...found].filter((e, i, all) => all.findIndex(o => o.label === e.label && o.sub === e.sub) === i).slice(0, CONFIG.maxFound).map(({ value, label, sub }) => ({ value, label, sub }))
 }
-module.exports = { A, ORDER, ISOS, byIcao, land, nation, country, resolve, suggest }
+module.exports = { A, ORDER, ISOS, byIcao, land, nation, isoOf, longName: iso => names.en[1].of(iso), country, resolve, suggest }

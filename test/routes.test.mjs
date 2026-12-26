@@ -122,7 +122,7 @@ test('가려는 곳은 누르면 열리고, 맨 위에 찾는 칸, 그 아래에
 
 test('있는 나라만 골라도 갈 수 있는 곳이 나오고, 확인된 곳은 순서를 바꾸지 않고 표시만 한다', () => {
   const html = draw({ from: 'AE', to: '', legs: [leg('DXB', 'BKK'), leg('DXB', 'HKG'), leg('HKG', 'ICN')] })
-  assert.match(html, /아랍에미리트에서 길이 확인된 곳/); assert.match(html, /to=TH">태국, 직항 확인</); assert.match(html, /to=KR">한국, 갈아타는 길 확인</)
+  assert.match(html, /아랍에미리트에서 길이 확인된 곳/); assert.match(html, /<h3>직항 확인<\/h3><p class="go"><a [^>]*to=TH">태국</); assert.match(html, /<h3>갈아타는 길 확인<\/h3><p class="go"><a [^>]*to=KR">한국</)
   const at = v => html.indexOf(`<button name="to" value="${v}"`); assert.ok(at('KR') < at('JP') && at('JP') < at('TH')); assert.doesNotMatch(html, /일본<\/b><em>/)
 })
 

@@ -1,0 +1,27 @@
+{
+  "make": {
+    "overpass": "https://overpass-api.de/api/interpreter",
+    "shapes": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_countries.geojson",
+    "marginDeg": 1,
+    "landKm": 8,
+    "seaKm": 16,
+    "clusterKm": 10,
+    "maxPosts": 6,
+    "closedAccess": ["no", "private", "military"],
+    "notCrossing": "regiment|police|refugee|\\bcamp\\b|check ?point|old |هنگ|پاسگاه|مرزبانی|العسكري",
+    "generic": "\\b(?:international|iranian|omani|syrian|turkish|border|customs?|post|control|crossing|terminal|gate|point|port of entry|station|new)\\b|(?:Hudut|Sınır|Gümrük) Kapısı|پایانه مرزی|مرز|منفذ|مركز|معبر"
+  },
+  "uk": { "index": "https://www.gov.uk/api/content/foreign-travel-advice", "page": "https://www.gov.uk/foreign-travel-advice/", "source": { "ko": "영국 외교부", "en": "UK FCDO" } },
+  "us": "https://travel.state.gov/_res/rss/TAsTWs.xml",
+  "everyMs": 10800000,
+  "staleHours": 24,
+  "oldDays": 90,
+  "map": "https://www.google.com/maps/dir/?api=1&destination=",
+  "maxShown": 3,
+  "maxQuotes": 2,
+  "border": "\\bborders?\\b|\\bcrossings?\\b|\\bcauseway\\b|\\boverland\\b|\\bby land\\b",
+  "all": "\\ball (?:of )?(?:the )?(?:[a-z]+ ){0,2}land (?:borders|border crossings|crossings)\\b",
+  "open": "\\b(?:is|are|remains?|stays?) (?:currently |now |also |usually )?(?:open|operational|operating)\\b|\\bhas reopened\\b",
+  "closed": "\\b(?:is|are|remains?|has been|have been) (?:currently |now |also |temporarily )?(?:closed|shut|prohibited|suspended)\\b|\\bnot (?:currently )?open\\b",
+  "unsure": "\\b(?:if|may|might|could|whether|unless|except)\\b"
+}
