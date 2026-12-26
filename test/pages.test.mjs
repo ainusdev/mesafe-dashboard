@@ -136,3 +136,12 @@ test('공격 보도 위치를 목록으로도 적고, 못 찾은 것을 없었�
   assert.match(html, /흰 핀/); assert.doesNotMatch(renderIndex({ ...base, strikes: [hit('Damascus', 'land')] }), /흰 핀/); assert.doesNotMatch(html, /별은/)
   assert.match(renderIndex({ ...base, strikes: [] }), /공격이 없었다는 뜻은 아닙니다/); assert.match(renderIndex({ ...base, news: null, strikes: null }), /공격 보도: 확인 안 됨/)
 })
+test('시각은 한 도시로 정해 두지 않고, 보는 사람이 고른 나라로 보여 준다', () => {
+  const zones = createRequire(import.meta.url)('../server/data/timezones.json'); for (const c of COUNTRIES) assert.doesNotThrow(() => new Intl.DateTimeFormat('ko', { timeZone: zones[c.iso] }), c.iso)
+  const html = renderIndex({ lang: 'ko', siteUrl: SITE, now: NOW }), en = renderIndex({ lang: 'en', siteUrl: SITE, now: NOW })
+  for (const h of [html, en]) { assert.doesNotMatch(h, /리야드 (오전|오후)|Riyadh \d/); assert.equal((h.match(/<option value="[A-Z]{2}"/g) || []).length, COUNTRIES.length) }
+  assert.match(html, /<option value="">내가 있는 나라 고르기<\/option>/); assert.match(html, /<option value="IR" data-tz="Asia\/Tehran">이란<\/option>/); assert.match(html, /aria-label="내가 있는 나라"/); assert.doesNotMatch(html.split('<main')[0].split('class="over"')[1], /(오전|오후) \d|UTC/, '고르기 전에는 어느 곳의 시각도 보여 주지 않는다')
+  const order = [...html.matchAll(/<option value="[A-Z]{2}"[^>]*>([^<]+)/g)].map(m => m[1]); assert.deepEqual(order, [...order].sort((a, b) => a.localeCompare(b, 'ko')), '가나다순이라 어느 나라도 앞세우지 않는다'); assert.doesNotMatch(html, /<option[^>]* selected/)
+  for (const c of COUNTRIES) assert.match(html, new RegExp(`data-iso="${c.iso}"`))
+  assert.doesNotMatch(html, /geolocation|resolvedOptions/); assert.match(renderInfo({ lang: 'ko', key: 'privacy', siteUrl: SITE }), /위치를 추적하지 않습니다/)
+})

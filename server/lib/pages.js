@@ -1,6 +1,7 @@
 // 검색으로 들어오는 사람을 위한 나라별 글 페이지. 자료를 받아 HTML 을 돌려주는 순수 함수와 경로 연결만 둔다.
 const COUNTRIES = require('../data/countries.json')
 const SITE = require('../data/site.json')
+const ZONES = require('../data/timezones.json')
 const INFO = require('./info')
 const fs = require('fs')
 const path = require('path')
@@ -15,7 +16,7 @@ const T = {
   en: {
     title: n => `${n} live safety map: satellite heat spots and airports | MESAFE`,
     desc: n => `Satellite heat spots detected in ${n} in the last 24 hours, with the nearest airports and official travel advice. Updated through the day.`,
-    h1: 'Middle East now', clock: (r, k) => `Riyadh ${r}, Seoul ${k}`,
+    h1: 'Middle East now', me: 'Where you are', pick: 'Choose where you are',
     count: n => `Heat spots in the last 24 hours: <strong>${n}</strong>`,
     unknown: 'Heat spots in the last 24 hours: <strong>Not confirmed</strong>. The satellite feed has not answered recently.',
     checked: m => `Checked ${m} min ago (NASA FIRMS)`,
@@ -35,7 +36,7 @@ const T = {
   ko: {
     title: n => `${n} 실시간 상황 지도: 위성 열점과 공항 | MESAFE`,
     desc: n => `최근 24시간 동안 ${n}에서 위성이 찾은 열점과 가까운 공항, 외교부 안전 정보를 모았습니다. 하루 종일 새로 고칩니다.`,
-    h1: '지금 중동', clock: (r, k) => `리야드 ${r}, 한국 ${k}`,
+    h1: '지금 중동', me: '내가 있는 나라', pick: '내가 있는 나라 고르기',
     count: n => `최근 24시간 열점: <strong>${n}</strong>건`,
     unknown: '최근 24시간 열점: <strong>확인 안 됨</strong>. 위성 자료를 최근에 받지 못했습니다.',
     checked: m => `${m}분 전 확인 (NASA FIRMS)`,
@@ -81,26 +82,35 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-ev]'
 const pinNote = (t, strikes) => `${t.hitsNote}${strikes.some(s => s.kind === 'stopped') ? ` ${t.hitsStopped}` : ''}`
 const levelOf = advice => +(/Level (\d)/.exec(advice || '')?.[1] || 0)
 const stepText = (t, advice) => (advice ? `<span class="s s${levelOf(advice)}">${esc(t.step(levelOf(advice), advice))}</span>` : `<span class="s s0">${t.unk}</span>`)
-const clock = (lang, now, timeZone) => new Intl.DateTimeFormat(lang, { timeZone, hour: 'numeric', minute: '2-digit' }).format(now)
+// 어디에 있는지 추적하지 않는다. 보는 사람이 고르고, 고른 나라는 그 사람 브라우저에만 남는다.
+// 기본값은 없다. 어느 나라도 앞세우지 않게 이름순으로 늘어놓는다. 고르면 그 나라 시각을 보여 주고 목록에서 맨 위로 올린다.
+const byName = (list, lang) => [...list].sort((a, b) => a.name[lang].localeCompare(b.name[lang], lang))
+const placePicker = (t, lang) => `<span class="me"><select id="me" aria-label="${t.me}"><option value="">${t.pick}</option>${byName(COUNTRIES, lang).map(c => `<option value="${c.iso}" data-tz="${ZONES[c.iso]}">${c.name[lang]}</option>`).join('')}</select> <b id="mine"></b></span>
+<script>addEventListener('DOMContentLoaded',()=>{const q=i=>document.getElementById(i),me=q('me'),list=document.querySelector('.rows'),first=list?[...list.children]:[],at=z=>new Intl.DateTimeFormat('${lang}',{timeZone:z,hour:'numeric',minute:'2-digit'}).format(Date.now())
+const show=()=>{const o=me.selectedOptions[0],z=o&&o.dataset.tz;q('mine').textContent=z?at(z):''}
+const move=()=>{if(!list)return;list.append(...first);const li=me.value&&list.querySelector('[data-iso="'+me.value+'"]');if(li)list.prepend(li)}
+try{me.value=localStorage.mesafeMe||''}catch{}if(me.selectedIndex<0)me.value=''
+me.onchange=()=>{try{localStorage.mesafeMe=me.value}catch{}show();move()};show();move();setInterval(show,15000)})</script>`
 
+// secret: 보낸 사람만 아는 화면. 검색과 방문 집계에 주소를 넘기지 않는다.
 // hero: 지도와 그 위의 제목. 없으면 글만 있는 화면이다. summary: 공유하기를 눌렀을 때 나누는 글
-function layout({ lang, path, title, ogTitle = title, desc, siteUrl, body, hero, summary }) {
+function layout({ lang, path, title, ogTitle = title, desc, siteUrl, body, hero, summary, secret }) {
   const t = T[lang], other = LANGS.find(l => l !== lang), url = `${siteUrl}/${lang}${path}`
   const bar = `<div class="bar"><a class="name" href="/${lang}">MESAFE</a>${summary ? `<button data-ev="share" data-done="${t.copied}">${t.share}</button>` : ''}<a href="/${other}${path}" hreflang="${other}">${t.other}</a></div>`
   return `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
-<link rel="canonical" href="${url}">
+${secret ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${url}">
 ${LANGS.map(l => `<link rel="alternate" hreflang="${l}" href="${siteUrl}/${l}${path}">`).join('\n')}
 <link rel="alternate" hreflang="x-default" href="${siteUrl}/en${path}">
-<meta property="og:type" content="website"><meta property="og:title" content="${esc(ogTitle)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${siteUrl}/og-image.png">
+<meta property="og:type" content="website"><meta property="og:title" content="${esc(ogTitle)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${siteUrl}/og-image.png">`}
 <style>${CSS}</style></head><body>
-${hero ? `<header class="hero${hero.small ? ' small' : ''}"><div class="over"><div class="top">${bar}<h1>${esc(hero.title)}</h1>${hero.line ? `<p>${hero.line}</p>` : ''}</div></div>${hero.map}</header>` : `<header class="top">${bar}</header>`}
+${hero ? `<header class="hero${hero.small ? ' small' : ''}"><div class="over"><div class="top">${bar}<h1>${esc(hero.title)}</h1>${hero.line ? `<div class="line">${hero.line}</div>` : ''}</div></div>${hero.map}</header>` : `<header class="top">${bar}</header>`}
 <main${hero ? '' : ' class="text"'}>${body}</main>
 <footer><p>${t.support}</p><p><a class="give" data-ev="donate" href="${esc(SITE.coffeeUrl)}" rel="noopener">${t.coffee}</a></p>
-<p><a href="/${lang}/about">${t.about}</a><a href="/${lang}/privacy">${t.privacy}</a><a href="${esc(SITE.contactUrl)}" rel="noopener">${t.contact}</a><a href="${esc(SITE.sourceUrl)}" rel="noopener">${t.source}</a></p></footer>
+<p><a href="/${lang}/about">${t.about}</a><a href="/${lang}/privacy">${t.privacy}</a><a href="/${lang}/tell?p=/${lang}${path}">${t.contact}</a><a href="${esc(SITE.sourceUrl)}" rel="noopener">${t.source}</a></p></footer>
 ${summary ? `<pre id="sum" hidden>${esc(summary)}</pre>` : ''}
-${ANALYTICS}</body></html>`
+${secret ? '' : ANALYTICS}</body></html>`
 }
 
 const tgButton = (t, name, iso) => (name ? `<a data-ev="open_telegram" href="https://t.me/${esc(name)}${iso ? `?start=${iso}` : ''}" rel="noopener">${t.tg}</a>` : '')
@@ -161,11 +171,11 @@ function renderInfo({ lang, key, siteUrl }) {
 function renderIndex({ lang, siteUrl, rows, botName, now, news, strikes }) {
   const t = T[lang], line = c => rows?.[c.iso] || {}, num = v => (v === null || v === undefined ? '?' : v)
   const sorted = [...COUNTRIES].sort((a, b) => levelOf(line(b).advice) - levelOf(line(a).advice) || (line(b).reported || 0) - (line(a).reported || 0))
-  const list = `<ul class="rows">${sorted.map(c => { const r = line(c); return `<li><a href="/${lang}/${c.slug}"><strong>${c.name[lang]}</strong>${stepText(t, r.advice)}<span>${t.rep(num(r.reported))}</span><span>${t.rum(num(r.rumor))}</span></a></li>` }).join('')}</ul>`
+  const list = `<ul class="rows">${sorted.map(c => { const r = line(c); return `<li data-iso="${c.iso}"><a href="/${lang}/${c.slug}"><strong>${c.name[lang]}</strong>${stepText(t, r.advice)}<span>${t.rep(num(r.reported))}</span><span>${t.rum(num(r.rumor))}</span></a></li>` }).join('')}</ul>`
   const fresh = (news || []).filter(r => r.level === 'reported').sort((a, b) => b.at - a.at).slice(0, 6)
   const latest = !news ? `<p>${t.freshUnknown}</p>` : fresh.length ? newsList(fresh, { lang, now, countries: true }) : `<p>${t.freshNone}</p>`
   const hits = !strikes ? `<p>${t.hitsUnknown}</p>` : strikes.length ? `<p class="note">${pinNote(t, strikes)}</p>${newsList(strikes, { lang, now, head: s => strikeName(s, lang) })}` : `<p>${t.hitsNone}</p>`
-  const at = now || Date.now(), hero = { title: t.h1, line: t.clock(clock(lang, at, 'Asia/Riyadh'), clock(lang, at, 'Asia/Seoul')), map: renderMap({ view: HOME, lang, now: at, countries: COUNTRIES, labels: true, strikes: strikes || [], levels: Object.fromEntries(COUNTRIES.map(c => [c.iso, levelOf(line(c).advice)])) }) }
+  const at = now || Date.now(), hero = { title: t.h1, line: placePicker(t, lang), map: renderMap({ view: HOME, lang, now: at, countries: COUNTRIES, labels: true, strikes: strikes || [], levels: Object.fromEntries(COUNTRIES.map(c => [c.iso, levelOf(line(c).advice)])) }) }
   const body = `<p class="note">${t.note} ${t.warn}</p><p class="go">${tgButton(t, botName)}<a data-ev="open_map" href="/map">${t.map}</a></p>
 <div class="cols"><section><h2>${t.hitsH}</h2>${hits}<h2>${t.fresh}</h2>${latest}</section><section><h2>${t.byCountry}</h2>${list}</section></div>`
   return layout({ lang, path: '', title: `${t.index} | MESAFE`, desc: t.indexDesc, siteUrl, body, hero, summary: rows && now ? indexText({ lang, rows, now, siteUrl }) : '' })
@@ -208,4 +218,4 @@ function mountPages(app, getState, { siteUrl }) {
   }
 }
 
-module.exports = { COUNTRIES, countryOf, renderCountry, renderIndex, summarize, sitemap, summaryText, renderInfo, mountPages }
+module.exports = { LANGS, layout, esc, COUNTRIES, countryOf, renderCountry, renderIndex, summarize, sitemap, summaryText, renderInfo, mountPages }

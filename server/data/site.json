@@ -1,6 +1,7 @@
 {
   "coffeeUrl": "https://buymeacoffee.com/ainus",
-  "contactUrl": "https://github.com/ainusdev/mesafe-dashboard/issues",
+  "issueRepo": "ainusdev/mesafe-dashboard",
+  "ghPath": "/opt/homebrew/bin/gh",
   "sourceUrl": "https://github.com/ainusdev/mesafe-dashboard",
   "googleAnalyticsId": "G-671RH29K1V",
   "cloudflareAnalyticsToken": "085c7a9489334f76ab5fa8338f39a643",

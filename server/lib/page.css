@@ -8,7 +8,7 @@ a{color:var(--act)}ul{margin:0;padding:0;list-style:none}button{font:inherit;col
 .bar{display:flex;align-items:center;gap:20px;font-size:15px;font-weight:600}.bar a,.bar button{color:inherit;text-decoration:none;padding:12px 0}.bar .name{font-size:17px;font-weight:800;margin-right:auto}
 .hero{position:relative;color:#fff;background:#12305a}.hero svg{display:block;width:100%;height:auto;aspect-ratio:1280/640;max-height:82vh}.hero.small svg{aspect-ratio:1280/440;max-height:60vh}
 .hero:before{content:"";position:absolute;inset:0 0 auto;height:220px;background:linear-gradient(rgba(5,18,38,.66),transparent);pointer-events:none;z-index:1}
-.over{position:absolute;inset:0 0 auto;z-index:2;pointer-events:none}.over a,.over button{pointer-events:auto}.over h1{font-size:46px;line-height:1.16;letter-spacing:-.045em;font-weight:800;margin:28px 0 6px}.over p{margin:0}
+.over{position:absolute;inset:0 0 auto;z-index:2;pointer-events:none}.over a,.over button{pointer-events:auto}.over h1{font-size:46px;line-height:1.16;letter-spacing:-.045em;font-weight:800;margin:28px 0 6px}.over .line{margin:0}.me{display:inline-flex;align-items:center;gap:10px}.me select{pointer-events:auto;font:inherit;font-size:16px;color:#fff;background:rgba(5,18,38,.55);border:1.5px solid rgba(255,255,255,.75);border-radius:4px;padding:8px 10px;min-height:44px;max-width:100%}.me option{color:#111;background:#fff}
 .hero text{font-weight:700;font-size:15px;fill:#fff;paint-order:stroke;stroke:rgba(4,14,30,.65);stroke-width:3px;stroke-linejoin:round;letter-spacing:-.02em}
 .hero rect{fill:transparent}.edge{fill:transparent;stroke:#fff;stroke-opacity:.45;stroke-width:1}a:hover .edge{fill:rgba(255,255,255,.14)}
 .hero circle{stroke:rgba(4,14,30,.6);stroke-width:1.3}.l0{fill:#dfe4e8}.l1{fill:#8fe0a4}.l2{fill:#ffe07a}.l3{fill:#ffb347}.l4{fill:#ff6b57}
@@ -24,6 +24,7 @@ h2{font-size:21px;letter-spacing:-.03em;margin:36px 0 6px;font-weight:800}
 .rumor{border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:20px}.rumor summary{cursor:pointer;padding:14px 0;font-weight:700}.rumor q{font-weight:500;font-size:16px}
 table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:9px 8px 9px 0;border-bottom:1px solid var(--line)}th{font-size:14px;color:var(--soft);font-weight:600}
 .plain li{padding:5px 0}main.text ul{list-style:disc;padding-left:20px}
+.tell label{display:block;font-weight:700;margin:20px 0 6px}.tell textarea{width:100%;font:inherit;color:inherit;background:transparent;border:1.5px solid var(--soft);border-radius:4px;padding:12px}.tell button{background:var(--act);color:var(--bg);font-weight:700;padding:13px 28px;margin-top:12px;border-radius:4px}.trap{position:absolute;left:-9999px}
 footer{max-width:1120px;margin:auto;padding:28px 20px 48px;color:var(--soft);font-size:14px}footer a{margin-right:18px;display:inline-block;padding:8px 0}footer .give{font-size:16px;font-weight:700}
 @media(max-width:720px){.hero svg{aspect-ratio:390/562;max-height:none}.hero.small svg{aspect-ratio:390/300;max-height:none}.over h1{font-size:33px;margin:8px 0 4px}.hero text{font-size:17px}.rows a{grid-template-columns:minmax(0,1fr) auto 54px 54px}}
 @media(min-width:900px){.cols{display:grid;grid-template-columns:1fr 1.05fr;gap:72px}}

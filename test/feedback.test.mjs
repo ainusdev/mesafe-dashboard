@@ -1,0 +1,67 @@
+// 틀린 내용 알리기 — 이름도 이메일도 없이 글만 받는다
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+const require = createRequire(import.meta.url), { mountFeedback, issueOf, statusOf } = require('../server/lib/feedback.js'), { renderInfo, renderIndex } = require('../server/lib/pages.js'), express = createRequire(new URL('../server/lib/pages.js', import.meta.url))('express')
+const SITE = 'https://mesafe.ainus.dev'
+async function open(o = {}) {
+  const file = o.file || path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fb-')), 'feedback.jsonl'), told = [], app = express()
+  mountFeedback(app, { siteUrl: SITE, read: async () => [issue('open'), []], tell: t => { told.push(t); return Promise.reject(new Error('github down')) }, ...o, file })
+  const s = app.listen(0, '127.0.0.1'); await new Promise(r => s.once('listening', r)); const base = `http://127.0.0.1:${s.address().port}`
+  const send = (body, h = {}) => fetch(`${base}/ko/tell`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', origin: SITE, 'cf-connecting-ip': '203.0.113.9', ...h }, body: new URLSearchParams(body) })
+  return { file, told, send, get: u => fetch(base + u), rows: () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').map(l => JSON.parse(l)) : []), close: () => s.close() }
+}
+test('글만 적으면 저장되고, 누구인지는 묻지도 적지도 않는다', async () => {
+  const f = await open()
+  try {
+    const page = await (await f.get('/ko/tell?p=/ko/yemen')).text()
+    assert.match(page, /<textarea[^>]*name="text"/); assert.match(page, /value="\/ko\/yemen"/); assert.match(page, /이름이나 연락처는 받지 않습니다/); assert.match(page, /누구나 볼 수 있/); assert.doesNotMatch(page, /type="(email|tel)"|name="name"/)
+    const r = await f.send({ text: ' 예멘 핀 위치가 틀렸어요 <b> ', page: '/ko/yemen' }); assert.equal(r.status, 200); assert.match(r.url, /\/ko\/tell\/[\w-]{16,}$/); assert.match(await r.text(), /고맙습니다/)
+    const [row] = f.rows(); assert.deepEqual(Object.keys(row).sort(), ['at', 'id', 'page', 'text']); assert.equal(row.text, '예멘 핀 위치가 틀렸어요 <b>'); assert.doesNotMatch(fs.readFileSync(f.file, 'utf8'), /203\.0/)
+    assert.equal(f.told.length, 1, '이슈 등록이 안 돼도 저장은 된다'); assert.equal(fs.statSync(f.file).mode & 0o077, 0, '남이 읽을 수 없게 저장한다')
+  } finally { f.close() }
+})
+test('빈 글, 자동으로 채운 글, 다른 사이트에서 보낸 글, 너무 잦은 글은 저장하지 않는다', async () => {
+  const f = await open()
+  try {
+    assert.equal((await f.send({ text: '  ' })).status, 400); assert.equal((await f.send({ text: 'spam', website: 'http://x' })).status, 200); assert.equal((await f.send({ text: 'x' }, { origin: 'https://evil.example' })).status, 403); assert.equal(f.rows().length, 0)
+    assert.equal((await f.send({ text: 'a'.repeat(5000), page: 'javascript:alert(1)' })).status, 200); assert.equal(f.rows()[0].text.length, 1000); assert.equal(f.rows()[0].page, '')
+    for (let i = 0; i < 4; i++) assert.equal((await f.send({ text: `n${i}` })).status, 200); assert.equal((await f.send({ text: 'too many' })).status, 429)
+    assert.equal((await f.send({ text: 'other person' }, { 'cf-connecting-ip': '203.0.113.10' })).status, 200)
+  } finally { f.close() }
+})
+test('모든 화면의 알리기 링크는 GitHub 가 아니라 이 사이트로 간다', () => {
+  for (const html of [renderIndex({ lang: 'ko', siteUrl: SITE }), renderInfo({ lang: 'ko', key: 'about', siteUrl: SITE })]) { assert.match(html, /href="\/ko\/tell[^"]*"/); assert.doesNotMatch(html, /github\.com[^"]*issues/) }
+  assert.match(renderInfo({ lang: 'ko', key: 'privacy', siteUrl: SITE }), /보낸 글과 시각/)
+})
+test('이슈에는 글이 그대로 실리되, 남을 부르거나 서식을 깨지 못한다', () => {
+  const i = issueOf({ text: '@octocat 핀이\n틀림 ```\n# 제목', page: '/ko/yemen', at: '2026-12-26T12:00:00.000Z' }, SITE)
+  assert.equal(i.title, '제보: @octocat 핀이 틀림 \'\'\' # 제목'); assert.ok(i.body.includes(`${SITE}/ko/yemen`)); assert.match(i.body, /확인되지 않은/)
+  const [, inner] = i.body.split('```text\n'); assert.ok(inner.includes('@octocat') && inner.indexOf('```') > inner.indexOf('# 제목')); assert.equal((i.body.match(/```/g) || []).length, 2)
+  assert.ok(issueOf({ text: '가'.repeat(500), page: '', at: '' }, SITE).title.length < 70)
+})
+const issue = (state, state_reason = null) => ({ state, state_reason }), say = (body, author_association = 'COLLABORATOR') => ({ body, author_association })
+test('결과는 이슈가 닫힌 까닭과 우리가 쓴 답변으로 정한다', () => {
+  assert.deepEqual(statusOf(issue('open'), [say('내부 메모')]), { key: 'checking', reason: '' })
+  assert.deepEqual(statusOf(issue('closed', 'completed'), [say('답변: 예전 답'), say('답변: 원문과 달라서 고쳤습니다.')]), { key: 'applied', reason: '원문과 달라서 고쳤습니다.' })
+  assert.deepEqual(statusOf(issue('closed', 'not_planned'), [say('답변: 두 곳에서 확인하니 지금 내용이 맞습니다.'), say('답변: 가짜', 'NONE')]), { key: 'declined', reason: '두 곳에서 확인하니 지금 내용이 맞습니다.' })
+  assert.deepEqual(statusOf(issue('closed', 'completed'), []), { key: 'applied', reason: '' })
+})
+test('보낸 사람은 비밀 주소에서 결과와 이유를 보고, 다시 켜도 남아 있다', async () => {
+  let now = [issue('open'), []], asked = 0
+  const f = await open({ tell: async () => 7, read: async n => { asked++; assert.equal(n, 7); return now }, keepMs: 0 })
+  try {
+    const first = await f.send({ text: '틀렸어요' }), url = new URL(first.url).pathname; assert.match(await first.text(), /확인 중/)
+    now = [issue('closed', 'not_planned'), [say('답변: 원문이 <맞습니다>')]]
+    const html = await (await f.get(url)).text(); assert.match(html, /반려됨/); assert.match(html, /원문이 &lt;맞습니다&gt;/); assert.match(html, /noindex/); assert.doesNotMatch(html, /googletagmanager|cloudflareinsights|og:url|canonical/, '비밀 주소를 방문 집계에 넘기지 않는다')
+    assert.ok(asked >= 1); assert.equal((await f.get('/ko/tell/aaaaaaaaaaaaaaaa')).status, 404)
+    const again = await open({ file: f.file, read: async () => now, keepMs: 0 }); try { assert.match(await (await again.get(url)).text(), /반려됨/) } finally { again.close() }
+    now = null; const broken = await open({ file: f.file, read: async () => { throw new Error('x') }, keepMs: 0 }); try { assert.match(await (await broken.get(url)).text(), /지금은 결과를 불러오지 못했습니다/) } finally { broken.close() }
+  } finally { f.close() }
+})
+test('이슈에는 팩트 체크 뒤에만 반영하라고 적고, 결과 주소는 적지 않는다', () => {
+  const b = issueOf({ id: 'secret-secret-secret', text: 'x', page: '', at: '' }, SITE).body; assert.match(b, /팩트 체크/); assert.match(b, /답변:/); assert.doesNotMatch(b, /secret/)
+})

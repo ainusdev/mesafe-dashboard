@@ -20,6 +20,7 @@ const { fetchAircraft }                           = require('./lib/aircraft')
 const { fetchFIRMS, deduplicateFires }             = require('./lib/fires')
 const { mountWeb }                                = require('./lib/web')
 const { mountPages }                              = require('./lib/pages')
+const { mountFeedback, checkGitHub }             = require('./lib/feedback')
 const { mountPhotos }                             = require('./lib/photos')
 const { fetchOfficial, fetchReports, osintFor }   = require('./lib/osint')
 const { startTelegram }                           = require('./lib/telegram')
@@ -45,6 +46,7 @@ mountWeb(app, process.env.WEB_DIR, { mapPath: process.env.SITE_URL ? '/map' : un
 // 나라별 글 페이지와 사이트맵 — SITE_URL 이 있을 때만
 if (process.env.SITE_URL) {
   mountPhotos(app)
+  mountFeedback(app, { siteUrl: process.env.SITE_URL }); checkGitHub()
   mountPages(app, iso => ({ fires: fireData, airports: airportData, firesCheckedAt, osint: osintFor(iso), botName: telegramBot?.name }), { siteUrl: process.env.SITE_URL })
 }
 
