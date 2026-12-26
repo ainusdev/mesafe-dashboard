@@ -64,7 +64,7 @@ test('목록은 한눈에 보는 상황판이고, 모르는 것은 모른다고 
   const dark = summarize(SA, { fires: [], firesCheckedAt: null, osint: { ...osint, officialAt: null, reportsAt: null } }, NOW)
   assert.deepEqual(dark, { advice: null, reported: null, rumor: null, spots: null })
   const html = renderIndex({ lang: 'ko', siteUrl: SITE, rows: { SA: row, IQ: dark } })
-  assert.match(html, /3단계 여행 재고/); assert.match(html, /확인 안 됨/)
+  assert.match(html, /3단계 여행 재검토/); assert.match(html, /확인 안 됨/)
   assert.match(renderIndex({ lang: 'en', siteUrl: SITE, rows: { SA: row, IQ: dark } }), /Level 3: Reconsider Travel/)
 })
 test('봇이 켜져 있을 때만 텔레그램 알림 버튼을 보여 준다', () => {
@@ -176,4 +176,8 @@ test('흐르는 띠는 누구나 멈출 수 있고, 영사콜센터 전화는 �
   assert.match(html, /<input type="checkbox" id="hold" aria-label="흐름 멈추기">/); assert.match(html, /#hold:checked[^{]*\{[^}]*animation-play-state:paused/); assert.match(html, /class="call" href="tel:/)
 })
 
-test('바깥 링크 표시는 사파리에서 상자로 보이던 마스크를 쓰지 않는다', () => { const css = readFileSync(new URL('../server/lib/page.css', import.meta.url), 'utf8'); assert.doesNotMatch(css, /mask:/); assert.equal((css.match(/--out:url/g) || []).length, 3, '밝은 화면, 어두운 화면, 사진 위') })
+test('바깥 링크 표시는 사파리에서 상자로 보이던 마스크를 쓰지 않는다', () => { const css = readFileSync(new URL('../server/lib/page.css', import.meta.url), 'utf8'); assert.doesNotMatch(css, /mask:/); assert.equal((css.match(/--out:url/g) || []).length, 4, '밝은 화면, 어두운 화면, 사진 위, 노란 커피 버튼') })
+test('흐르는 띠에도 어느 언론인지 적고, 시각이 무엇인지 밝힌다', () => {
+  const hit = { name: 'Riyadh', kind: 'land', coords: [46.7, 24.7], title: 'x', url: 'https://a.net/1', source: 'arabnews.com', at: NOW - 60_000 }, html = renderIndex({ lang: 'ko', siteUrl: SITE, now: NOW, rows: {}, news: [], strikes: [hit] })
+  assert.match(html.match(/<div class="alarm">[\s\S]*?<\/div>/)[0], /1분 전, arabnews\.com/); assert.match(html, /시각은 기사가 뉴스 자료에 들어온 때/)
+})

@@ -13,6 +13,7 @@ test('공격이 일어난 도시를 제목에서 찾고, 앞바다와 요격은 
     ['2 Palestinians killed in Israeli shelling in northern Gaza', 'Gaza land'],
     ["Tanker hit by unknown projectile off Saudi Arabia's Al Jubail, crew safe: UKMTO", 'Al Jubail sea'], ['Horror as Iran launches strikes on tanker off coast of Dubai', 'Dubai sea'],
     ['Saudi Air Defenses Intercept Drone Attack Directed at Riyadh', 'Riyadh stopped'],
+    ['Coalition: Air defenses down Houthi cruise missile targeting Riyadh', 'Riyadh stopped'],
   ]) assert.equal(see(t), want, t)
 })
 test('공격이 아닌 글, 경고와 계획, 옛 사건은 지도에 찍지 않는다', () => {

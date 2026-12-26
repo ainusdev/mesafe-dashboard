@@ -3,7 +3,7 @@
   "toward": "in|on|at|near|over|across|off|hits?|rocks?|targets?|targeting|coast of",
   "breaks": "as|after|while|says?|since|amid|before|from|and",
   "exclude": "urges?|warns?|warning|threat\\w*|den(?:y|ies|ied)|could|may|might|would|will|plans?|vows?|fears?|hostages?|soldiers?|likely|probe|anniversary|drills?|exercise|no strikes?|ends?|war crimes?|movie|film",
-  "stopped": "intercept\\w*|shoots? down|shot down|down(?:s|ed)|repel\\w*|foil\\w*|thwart\\w*",
+  "stopped": "intercept\\w*|shoots? down|shot down|down(?:s|ed)|defen[cs]es? down\\b.{0,30}\\b(?:missile|drone|rocket)s?|repel\\w*|foil\\w*|thwart\\w*",
   "sea": "tankers?|ships?|vessels?|boats?|off|offshore|coast",
   "notPlaces": ["Red Sea", "Gulf Of Oman", "Persian Gulf", "Arabian Gulf", "Strait Of Hormuz", "Hormuz", "Mediterranean Sea", "Arabian Sea", "Gulf Of Aden", "West Bank", "Golan"],
   "ko": { "Gaza": "가자", "Gaza City": "가자시티", "Rafah": "라파", "Khan Younis": "칸유니스", "Jerusalem": "예루살렘", "Tel Aviv": "텔아비브", "Haifa": "하이파", "Eilat": "에일라트", "Damascus": "다마스쿠스", "Aleppo": "알레포", "Homs": "홈스", "Beirut": "베이루트", "Baghdad": "바그다드", "Erbil": "아르빌", "Basra": "바스라", "Mosul": "모술", "Kirkuk": "키르쿠크", "Tehran": "테헤란", "Isfahan": "이스파한", "Tabriz": "타브리즈", "Shiraz": "시라즈", "Bandar Abbas": "반다르아바스", "Bushehr": "부셰르", "Riyadh": "리야드", "Jeddah": "제다", "Dammam": "담맘", "Dhahran": "다란", "Al Jubail": "주바일", "Jubail": "주바일", "Yanbu": "얀부", "Dubai": "두바이", "Abu Dhabi": "아부다비", "Fujairah": "푸자이라", "Sharjah": "샤르자", "Doha": "도하", "Manama": "마나마", "Kuwait City": "쿠웨이트시티", "Muscat": "무스카트", "Sohar": "소하르", "Salalah": "살랄라", "Amman": "암만", "Sanaa": "사나", "Sana'A": "사나", "Hodeidah": "호데이다", "Aden": "아덴", "Ankara": "앙카라", "Istanbul": "이스탄불" }

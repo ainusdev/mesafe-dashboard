@@ -22,6 +22,8 @@ const { fetchFIRMS, deduplicateFires }             = require('./lib/fires')
 const { mountWeb }                                = require('./lib/web')
 const { mountPages, summarize, levelOf, COUNTRIES } = require('./lib/pages')
 const { createRoutes, mountWays }                 = require('./lib/routes')
+const { mountBoard }                              = require('./lib/board')
+const { mountAds }                                = require('./lib/ads')
 const { createBorders, RULES: BORDER } = require('./lib/borders')
 const { mountFeedback, checkGitHub }             = require('./lib/feedback')
 const { mountPhotos }                             = require('./lib/photos')
@@ -48,10 +50,10 @@ app.use(express.json())
 mountWeb(app, process.env.WEB_DIR, { mapPath: process.env.SITE_URL ? '/map' : undefined })
 // 나라별 글 페이지와 사이트맵 — SITE_URL 이 있을 때만
 if (process.env.SITE_URL) {
-  mountPhotos(app)
+  mountPhotos(app); mountAds(app)
   mountFeedback(app, { siteUrl: process.env.SITE_URL }); checkGitHub()
-  mountWays(app, () => ({ ...routes.state(), ...borders.state(), levels: { ...borders.state().levels, ...adviceLevels() } }), { siteUrl: process.env.SITE_URL })
-  mountPages(app, iso => ({ fires: fireData, airports: airportData, firesCheckedAt, osint: osintFor(iso), botName: telegramBot?.name, legs: routes.state().legs, legsAt: routes.state().checkedAt }), { siteUrl: process.env.SITE_URL })
+  const roadsNow = () => ({ ...routes.state(), ...borders.state(), levels: { ...borders.state().levels, ...adviceLevels() } }), stateOf = iso => ({ fires: fireData, airports: airportData, firesCheckedAt, osint: osintFor(iso), botName: telegramBot?.name, legs: routes.state().legs, legsAt: routes.state().checkedAt })
+  mountWays(app, roadsNow, { siteUrl: process.env.SITE_URL }); mountPages(app, stateOf, { siteUrl: process.env.SITE_URL }); mountBoard(app, stateOf, roadsNow, { siteUrl: process.env.SITE_URL })
 }
 
 const PORT = process.env.PORT || 3001

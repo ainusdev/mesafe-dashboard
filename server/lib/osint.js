@@ -102,6 +102,8 @@ function unzipFirst(buf) {
   const start = at + 30 + b.readUInt16LE(at + 26) + b.readUInt16LE(at + 28), body = b.subarray(start, start + size)
   return (b.readUInt16LE(dir + 10) === 0 ? body : zlib.inflateRawSync(body, { maxOutputLength: 200e6 })).toString('utf8')
 }
+// 뉴스 묶음은 적힌 시각보다 몇 분 먼저 나온다. 처음 본 시각보다 뒤로는 적지 않는다.
+const notFuture = (articles, now) => articles.map(a => (seen(a.seendate) > now ? { ...a, seendate: `${new Date(now).toISOString().slice(0, 19).replace(/[-:]/g, '')}Z` } : a))
 function fileTimes(latest, hours) {
   const t0 = Date.parse(latest.replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/, '$1-$2-$3T$4:$5:$6Z'))
   return Array.from({ length: hours * 4 }, (_, i) => new Date(t0 - i * 900_000).toISOString().replace(/[-:T]/g, '').slice(0, 14))
@@ -194,7 +196,7 @@ async function fetchReports() {
     for (const d of done) d.status === 'fulfilled' ? (news.files.push(d.value.t), news.articles.push(...d.value.found)) : failed++
   }
   const now = Date.now(), oldest = times[times.length - 1]
-  news = { v: STORE_VERSION, files: news.files.filter(t => t >= oldest), articles: [...new Map(news.articles.map(a => [a.url, a])).values()].filter(a => now - seen(a.seendate) <= REPORT_WINDOW) }
+  news = { v: STORE_VERSION, files: news.files.filter(t => t >= oldest), articles: notFuture([...new Map(news.articles.map(a => [a.url, a])).values()], now).filter(a => now - seen(a.seendate) <= REPORT_WINDOW) }
   // 하루치의 대부분을 못 읽었으면 '소식 없음'이라고 말할 수 없다
   if (news.files.length < times.length * 0.8) throw new Error(`GDELT files missing: ${times.length - news.files.length}/${times.length}`)
   fs.mkdirSync(path.dirname(STORE), { recursive: true }); fs.writeFileSync(STORE, JSON.stringify(news))
@@ -204,4 +206,4 @@ async function fetchReports() {
 }
 const osintFor = iso => ({ official: state.official.filter(i => i.iso === iso), reports: forCountry(state.reports, iso), strikes: state.strikes, officialAt: state.officialAt, reportsAt: state.reportsAt })
 
-module.exports = { parseGkg, unzipFirst, fileTimes, LABELS: T, ago, isFresh, similar, words, esc, snapshot: () => state, labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, newsList, strikeIn, strikesOf, strikeName, fetchOfficial, fetchReports, osintFor }
+module.exports = { notFuture, parseGkg, unzipFirst, fileTimes, LABELS: T, ago, isFresh, similar, words, esc, snapshot: () => state, labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, newsList, strikeIn, strikesOf, strikeName, fetchOfficial, fetchReports, osintFor }

@@ -103,3 +103,7 @@ test('이름이 비슷한 다른 나라 단체를 그 나라 소식으로 세지
   assert.deepEqual(countriesIn("Hezbollah and Kata'ib Hezbollah issue statement on strikes").sort(), ['IQ', 'LB'])
   assert.deepEqual(countriesIn('Houthis claim drone attack'), ['YE'])
 })
+test('뉴스 묶음이 미리 나와도 시각을 미래로 두지 않는다', () => {
+  const { notFuture } = require('../server/lib/osint.js'), now = Date.UTC(2026, 11, 26, 12, 36, 10)
+  const [a, b] = notFuture([{ url: 'a', seendate: '20261226T124500Z' }, { url: 'b', seendate: '20261226T121500Z' }], now); assert.equal(a.seendate, '20261226T123610Z'); assert.equal(b.seendate, '20261226T121500Z')
+})

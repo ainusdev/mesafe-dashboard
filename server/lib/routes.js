@@ -16,9 +16,9 @@ const T = {
   ko: {
     title: '갈 수 있는 길 찾기', desc: '지금 있는 나라에서 한국이나 다른 나라로 가는 직항과 갈아타는 길, 이웃 나라로 나가는 길을 찾아 줍니다. 실제로 뜬 것이 확인된 비행기만 보여 줍니다.',
     lead: h => `최근 ${h}시간 동안 실제로 뜬 비행기만 보여 드립니다.`, from: '지금 있는 나라', fromPick: '나라 고르기', to: '가려는 곳', toPick: '목적지 고르기', noPlace: s => `'${s}'을(를) 찾지 못했습니다. 공항 코드(ICN), 도시(방콕), 나라(일본)로 적어 주세요.`, near: '가까운 나라로 먼저', nearSub: '지금 나라보다 위험 단계가 높지 않은 곳', find: '공항 코드, 도시, 나라로 찾기', noFound: '찾지 못했습니다. 공항 코드(ICN), 도시(방콕), 나라(일본)로 적어 주세요.', hops: n => (n ? `경유 ${n}회` : '직항'), byRoad: h => `육로 + ${h}`, routesH: '가는 길', gap: (a, b) => `${a}에서 ${b}까지는 따로 이동해야 합니다.`, pickOne: '번호를 누르면 그 길이 지도에서 진해집니다.', onMap: n => `${n}번 길을 지도에서 보기`, fromHere: c => `${c}에서 길이 확인된 곳`,
-    directNone: '직항은 확인되지 않았습니다.', nearH: '가까운 나라로 먼저 나가는 길', cancelled: '결항',
+    directNone: '최근 48시간 자료에서 직항은 찾지 못했습니다.', nearH: '가까운 나라로 먼저 나가는 길', cancelled: '결항',
     none: '지금 확인된 길이 없습니다. 비행기가 없다는 뜻은 아닙니다. 항공사나 영사안전콜센터에 물어보세요.', nearNone: '지금 확인된 편이 없습니다. 비행기가 없다는 뜻은 아닙니다.',
-    stale: '확인 안 됨. 항공 자료를 최근에 받지 못했습니다. 잠시 뒤에 다시 열어 보세요.', thin: '이 나라는 수신기가 적어, 떠난 비행기가 자료에 안 잡힐 때가 많습니다.',
+    stale: '확인 안 됨. 항공 자료를 최근에 받지 못했습니다. 잠시 뒤에 다시 열어 보세요.', thin: n => `${n}에는 비행기 신호를 받는 곳이 적어, 떠난 비행기가 자료에 안 잡힐 때가 많습니다.`,
     open: '지금 한국까지 길이 확인된 나라', before: '예약하기 전에', checks: ['좌석과 요금은 알 수 없습니다. 항공사에 확인하세요.', '갈아탈 시간이 되는지, 거치는 나라에 비자가 필요한지도 확인하세요. 저희는 확인하지 않았습니다.'],
     ago: m => (m < 60 ? `${Math.max(1, m)}분 전` : `${Math.round(m / 60)}시간 전`), arrive: '홍콩공항 도착', depart: '홍콩공항 출발', via: '홍콩공항 자료로 확인', seen: '비행 중 확인', late: m => `${m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60 ? `${m % 60}분 ` : ''}` : `${m}분 `}늦음`, level: n => `미국 정부 안내 ${n}단계`,
     source: (hk, sd) => `자료: <a href="${hk}" rel="noopener">홍콩공항</a>, 비행기 위치 <a href="https://adsb.lol" rel="noopener">adsb.lol</a>(<a href="https://opendatacommons.org/licenses/odbl/1-0/" rel="noopener">ODbL</a>), 노선표 <a href="${sd}" rel="noopener">standing-data</a>. '비행 중 확인'은 비행기 위치와 공개 노선표를 맞춰 본 것이라 틀릴 수 있습니다. 화물기는 뺐습니다.`,
@@ -30,9 +30,9 @@ const T = {
   en: {
     title: 'Find a way out', desc: 'Direct flights, one-stop routes and flights to neighbouring countries from where you are. Only flights confirmed to have flown.',
     lead: h => `Only flights that actually flew in the last ${h} hours.`, from: 'Where you are', fromPick: 'Choose a country', to: 'Where you want to go', toPick: 'Choose a destination', noPlace: s => `We could not find "${s}". Try an airport code (ICN), a city (Bangkok) or a country (Japan).`, near: 'A nearby country first', nearSub: 'With an advice level no higher than where you are', find: 'Search by airport code, city or country', noFound: 'Nothing found. Try an airport code (ICN), a city (Bangkok) or a country (Japan).', hops: n => (n ? `${n} stop${n > 1 ? 's' : ''}` : 'Direct'), byRoad: h => `By land + ${h.toLowerCase()}`, routesH: 'Routes', gap: (a, b) => `You need to get from ${a} to ${b} yourself.`, pickOne: 'Tap a number to highlight that route on the map.', onMap: n => `Show route ${n} on the map`, fromHere: c => `Confirmed routes from ${c}`,
-    directNone: 'No direct flight is confirmed.', nearH: 'To a nearby country first', cancelled: 'Cancelled',
+    directNone: 'We found no direct flight in the last 48 hours of data.', nearH: 'To a nearby country first', cancelled: 'Cancelled',
     none: 'No route is confirmed right now. That does not mean there are no flights. Ask an airline or your embassy.', nearNone: 'No flight is confirmed right now. That does not mean there are none.',
-    stale: 'Not confirmed. We have not received flight data recently. Please try again shortly.', thin: 'Few receivers cover this country, so departing flights are often missing from our data.',
+    stale: 'Not confirmed. We have not received flight data recently. Please try again shortly.', thin: n => `Few receivers cover ${n}, so departing flights are often missing from our data.`,
     open: 'Countries with a confirmed way to South Korea', before: 'Before you book', checks: ['We do not know seats or fares. Check with the airline.', 'Check that you have time to change planes and whether you need a transit visa. We have not checked these.'],
     ago: m => (m < 60 ? `${Math.max(1, m)} min ago` : `${Math.round(m / 60)} h ago`), arrive: 'arrived at Hong Kong', depart: 'left Hong Kong', via: 'confirmed by Hong Kong airport data', seen: 'seen in flight', late: m => `${m} min late`, level: n => `US advice level ${n}`,
     source: (hk, sd) => `Data: <a href="${hk}" rel="noopener">Hong Kong airport</a>, aircraft positions <a href="https://adsb.lol" rel="noopener">adsb.lol</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" rel="noopener">ODbL</a>), routes <a href="${sd}" rel="noopener">standing-data</a>. "Seen in flight" matches a position with a public route table and can be wrong. Cargo flights are left out.`,
@@ -142,7 +142,7 @@ ${picker({ name: 'to', label: t.to, ask: t.toPick, value: goal.kind === 'none' ?
     const outs = near || straight.length ? [] : waysOut({ from: me, to: goal.kind === 'country' ? land(goal.airports[0]) : goal.airports, legs, now, levels, notices }), used = new Set(outs.flatMap(o => o.air))
     const main = near ? '' : !straight.length && !outs.length ? `<p class="big">${t.none}</p>` : `<h2>${t.routesH}</h2>${w.direct.length ? '' : `<p>${t.directNone}</p>`}${straight.length ? list(straight) : `<ul class="ways">${chain(outs)}</ul>`}`
     const gone = w.cancelled.length ? `<h2>${t.cancelled}</h2><ul class="ways">${w.cancelled.map(l => `<li><strong>${titleHtml([l], lang)}</strong><span>${esc(airlines[l.airline]?.[lang] || l.airline)} ${esc(l.flight)}</span></li>`).join('')}</ul>` : ''
-    return `${CONFIG.thin.includes(me) ? `<p class="note">${t.thin}</p>` : ''}${withMap(`${main}${nearby({ near: w.near.filter(l => !used.has(l)) }, near)}${near || !straight.length ? borders(outs) : ''}${gone}`)}`
+    return `${CONFIG.thin.includes(me) ? `<p class="note">${esc(t.thin(nation(me, lang)))}</p>` : ''}${withMap(`${main}${nearby({ near: w.near.filter(l => !used.has(l)) }, near)}${near || !straight.length ? borders(outs) : ''}${gone}`)}`
   }
   // 어디로 갈지 모르면 지금 있는 나라만 골라도 갈 수 있는 곳이 나온다
   const fromHere = () => { const ok = wanted.flatMap(g => g.items).filter(i => i.mark); return !known ? `<p class="big">${t.stale}</p>` : `${ok.length ? `<h2>${esc(t.fromHere(nation(me, lang)))}</h2>${reachList(ok, t, i => `/${lang}/ways?from=${me}&amp;to=${i.value}`)}` : ''}${withMap(`${nearby(findWays({ from: me, to: 'near', legs, now, levels }), true)}${borders([])}`)}` }

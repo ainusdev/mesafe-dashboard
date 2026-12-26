@@ -1,0 +1,8 @@
+{
+  "to": { "ko": "KR" },
+  "refreshMs": 60000,
+  "staleMinutes": 5,
+  "sharpFrom": 2600,
+  "sharpScale": 2.7,
+  "secondsPerReport": 12
+}

@@ -9,6 +9,11 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const makeView = (key, west, top, k, w, h) => ({ key, w, h, k, west, at: ([x, y]) => [(x - west) * k, (top - mercator(y)) * k], bbox: [west, top - h / k, west + w / k, top].map(n => Math.round(n * METERS)).join(',') })
 const wide = (key, { west, east, south, north, width }) => { const k = width / (east - west); return makeView(key, west, mercator(north), k, width, Math.round((mercator(north) - mercator(south)) * k)) }
 const HOME = wide('home', CONFIG.home), WAYS = wide('ways', CONFIG.ways), WORLD = wide('world', CONFIG.world), HOME_K = HOME.k
+// 현황판: core 는 14개 나라가 다 들어가는 네모. 화면이 길쭉해도 core 는 잘리지 않고 남는 곳은 사진이 채운다.
+const BOARD = (() => {
+  const v = wide('board', CONFIG.board), pts = require('../data/countries.json').flatMap(c => c.polys.flat(2)).map(v.at), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), m = CONFIG.board.margin * v.k * 40
+  const [x, y] = [Math.floor(Math.min(...xs) - m), Math.floor(Math.min(...ys) - m)]; return { ...v, size: CONFIG.board.size, core: [x, y, Math.ceil(Math.max(...xs) + m) - x, Math.ceil(Math.max(...ys) + m) - y] }
+})()
 // 나라가 휴대폰 화면에도 다 들어오게 맞춘다. 제목 자리를 비우려고 조금 아래에 둔다.
 function viewOf(country) {
   const { width: w, height: h, phoneWidth, minDegrees } = CONFIG.country, pts = country.polys.flat(2), xs = pts.map(p => p[0]), ys = pts.map(p => mercator(p[1]))
@@ -25,7 +30,7 @@ function sun(t) {
 }
 // 해 높이가 alt 도보다 낮은 곳. 위도마다 해가 지는 경도와 뜨는 경도를 잇는다.
 function nightPath(t, alt, view) {
-  const s = sun(t), dusk = [], dawn = [], [lo, hi] = [-2, 62]
+  const s = sun(t), dusk = [], dawn = [], [lo, hi] = [-10, 62]
   for (let i = 0; i <= 16; i++) {
     const la = lo + (hi - lo) * i / 16, c = (Math.sin(alt * RAD) - Math.sin(la * RAD) * Math.sin(s.dec)) / (Math.cos(la * RAD) * Math.cos(s.dec)), h = Math.acos(Math.max(-1, Math.min(1, c))) / RAD
     dusk.push([s.lon + h, la]); dawn.unshift([s.lon + 360 - h, la])
@@ -45,14 +50,14 @@ const outline = (polys, view) => polys.flatMap(poly => poly.map(ring => {
   for (const p of ring) { const q = view.at(p).map(Math.round); if (!last || Math.hypot(q[0] - last[0], q[1] - last[1]) > 2) { out.push(q.join(' ')); last = q } }
   return out.length > 2 ? `M${out.join('L')}Z` : ''
 })).join('')
-const photoUrl = (view, kind) => `${CONFIG.photo.url}?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=${CONFIG.photo[kind]}&STYLES=&CRS=EPSG:3857&BBOX=${view.bbox}&WIDTH=${Math.round(view.w * CONFIG.photo.scale)}&HEIGHT=${Math.round(view.h * CONFIG.photo.scale)}&FORMAT=image/jpeg`
+const photoUrl = (view, kind) => `${CONFIG.photo.url}?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=${CONFIG.photo[kind]}&STYLES=&CRS=EPSG:3857&BBOX=${view.bbox}&WIDTH=${Math.round(view.w * (view.scale || CONFIG.photo.scale))}&HEIGHT=${Math.round(view.h * (view.scale || CONFIG.photo.scale))}&FORMAT=image/jpeg`
 
 const T = { en: { level: n => `Level ${n}`, unknown: 'not confirmed', alt: 'Satellite map of the Middle East. Tap a country to open it.', photo: 'Photo: NASA', hit: p => `Attack reported: ${p}`, legend: 'City where an attack was reported in the last 24 hours' }, ko: { level: n => `${n}단계`, unknown: '확인 안 됨', alt: '중동 위성 지도. 나라를 누르면 그 나라 화면이 열립니다.', photo: '사진 NASA', hit: p => `${p}, 공격 보도`, legend: '24시간 안에 공격이 보도된 도시' } }
 function renderMap({ view, lang, now, levels = {}, strikes = [], cities = [], countries, labels }) {
   const t = T[lang], img = kind => `<image${kind === 'night' ? ' mask="url(#night)"' : ''} href="/photo/${view.key}-${kind}.jpg" width="${view.w}" height="${view.h}" preserveAspectRatio="none"/>`
   const hits = strikes.map(h => ({ ...h, p: view.at(h.coords) })).filter(({ p: [x, y] }) => x > 0 && x < view.w && y > 0 && y < view.h)
   const areas = countries.map(c => { const d = outline(c.polys, view); return labels ? `<a href="/${lang}/${c.slug}" tabindex="-1" aria-hidden="true"><path class="edge" d="${d}"/></a>` : `<path class="edge" d="${d}"/>` }).join('')
-  const size = view === HOME ? 1 : 1.3   // 나라 화면은 글자가 더 크다
+  const size = view.size || (view === HOME ? 1 : 1.3)   // 나라 화면은 글자가 더 크다
   const taken = []   // 글자가 있는 자리. 겹치는 도시 이름은 적지 않는다
   const box = (x, y, text, left) => { const w = [...text].reduce((n, ch) => n + (/[\u3000-\uffff]/.test(ch) ? 16 : 9), 0) * size; return left ? [x - w, y - 11, x, y + 9] : [x, y - 11, x + w, y + 9] }
   const free = b => b[0] > 0 && b[2] < view.w && taken.every(o => b[2] < o[0] || b[0] > o[2] || b[3] < o[1] || b[1] > o[3])
@@ -65,6 +70,6 @@ function renderMap({ view, lang, now, levels = {}, strikes = [], cities = [], co
   const spot = (x, y, name, gap) => { const left = [false, true].find(l => free(box(l ? x - gap : x + gap, y, name, l))); if (left !== undefined) taken.push(box(left ? x - gap : x + gap, y, name, left)); return left === undefined ? '' : `<text x="${left ? -gap : gap}" y="${Math.round(5 * size)}"${left ? ' text-anchor="end"' : ''}>${esc(name)}</text>` }
   const marks = hits.map(({ p, kind = 'land', url, ...s }) => { const [x, y] = p.map(Math.round), name = strikeName({ ...s, kind }, lang); return `<a class="hit ${kind}" href="${esc(url)}" rel="noopener nofollow" aria-label="${esc(t.hit(name))}" transform="translate(${x} ${y})"><circle class="glow" r="${Math.round(17 * size)}"/><circle r="${Math.round(5 * size)}"/>${spot(x, y, name, Math.round(14 * size))}</a>` }).join('')
   const towns = cities.map(c => ({ ...c, p: view.at(c.at).map(Math.round) })).filter(({ p: [x, y] }) => hits.every(h => Math.hypot(h.p[0] - x, h.p[1] - y) > 24)).map(({ name, airport, p: [x, y] }) => `<g transform="translate(${x} ${y})">${airport ? '<text class="jet" text-anchor="middle" y="7">✈️</text>' : '<circle r="4"/>'}${spot(x, y, name, airport ? 15 : 10)}</g>`).join('')
-  return `<svg viewBox="0 0 ${view.w} ${view.h}" preserveAspectRatio="xMidYMax slice" role="group" aria-label="${t.alt}">${nightMask(now, view)}${img('day')}${img('night')}${areas}${names}${towns}${marks}</svg>${hits.length ? `<p class="legend"><i></i>${t.legend}</p>` : ''}<a class="credit" href="${CONFIG.photo.credit}" rel="noopener">${t.photo}</a>`
+  return `<svg viewBox="${view.core ? view.core.join(' ') : `0 0 ${view.w} ${view.h}`}" preserveAspectRatio="${view.core ? 'xMidYMid meet' : 'xMidYMax slice'}" role="group" aria-label="${t.alt}">${nightMask(now, view)}${img('day')}${img('night')}${areas}${names}${towns}${marks}</svg>${hits.length ? `<p class="legend"><i></i>${t.legend}</p>` : ''}<a class="credit" href="${CONFIG.photo.credit}" rel="noopener">${t.photo}</a>`
 }
-module.exports = { HOME, WAYS, WORLD, viewOf, sun, nightPath, renderMap, photoUrl }
+module.exports = { HOME, WAYS, WORLD, BOARD, viewOf, sun, nightPath, renderMap, photoUrl }

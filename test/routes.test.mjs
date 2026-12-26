@@ -71,7 +71,7 @@ test('길마다 근거와 언제 확인했는지를 적는다', () => {
   const html = draw({ from: 'AE', to: 'KR', legs: [leg('DXB', 'HKG', { flight: 'EK 382', late: 45 }), leg('HKG', 'ICN', { airline: 'KAL', flight: 'KE 2012' })] })
   assert.match(html, /두바이.*홍콩.*인천/s); assert.match(html, /EK 382/); assert.match(html, /1시간 전/); assert.match(html, /45분 늦/); assert.match(html, /홍콩공항/); assert.match(html, /좌석/)
 })
-test('수신기가 적은 나라는 그렇다고 밝힌다', () => { assert.match(draw({ from: 'IR', to: 'KR' }), /수신기가 적어/); assert.doesNotMatch(draw({ from: 'AE', to: 'KR' }), /수신기가 적어/) })
+test('수신기가 적은 나라는 그렇다고 밝힌다', () => { assert.match(draw({ from: 'IR', to: 'KR' }), /이란에는 비행기 신호를 받는 곳이 적어/); assert.doesNotMatch(draw({ from: 'AE', to: 'KR' }), /신호를 받는 곳이 적어/) })
 test('주소에 이상한 값을 넣어도 화면에 나오지 않는다', () => assert.doesNotMatch(draw({ from: '<script>x', to: '"><i>x' }), /<script>x|"><i>x/))
 test('사람이 탈 수 없는 화물기, 군용기, 모르는 항공사는 길의 근거로 쓰지 않는다', () => {
   const t = { KAL9314: ['VHHH', 'RKSI'], KAL607: ['VHHH', 'RKSI'], CPA3280: ['VHHH', 'RKSI'], BOX715: ['VHHH', 'RKSI'] }

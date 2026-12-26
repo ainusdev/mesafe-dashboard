@@ -17,3 +17,4 @@ select{font:inherit;color:#fff;background:rgba(5,18,38,.55);border:1.5px solid r
 .card strong{font-size:17px}.card dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:6px 0 0}.card dt{color:#566473}.card dd{margin:0;font-weight:600}.card p{margin:6px 0 0;color:#566473;font-size:14px}.card .mapboxgl-popup-close-button{font-size:22px;padding:4px 10px;color:#566473}
 @media(min-width:720px){h1{font-size:46px;margin:20px 0 8px}}
 @media(prefers-color-scheme:dark){.info{background:#0d1626;color:#f2f5f9}.info a{color:#9cc8ff}.soft{color:#9fb0c4}}
+.tip{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:7;display:flex;align-items:center;gap:8px;min-height:48px;padding:0 18px;border-radius:24px;background:#ffd23f;color:#101d2b;font-size:16px;font-weight:800;text-decoration:none;box-shadow:0 4px 18px rgba(4,14,30,.4)}.tip svg{width:22px;height:22px}.info{padding-bottom:80px}
