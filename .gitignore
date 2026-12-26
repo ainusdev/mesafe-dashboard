@@ -12,3 +12,6 @@ server/firms_dumps/
 .firebase/
 server/cache/
 server/flights.csv
+
+# 텔레그램 구독자 (개인정보)
+server/state/

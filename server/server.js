@@ -21,6 +21,7 @@ const { fetchFIRMS, deduplicateFires }             = require('./lib/fires')
 const { mountWeb }                                = require('./lib/web')
 const { mountPages }                              = require('./lib/pages')
 const { fetchOfficial, fetchReports, osintFor }   = require('./lib/osint')
+const { startTelegram }                           = require('./lib/telegram')
 const { fetchAirspaceStatus, getCachedAirspaceStatus }  = require('./lib/notam')
 
 // ─── Express + Socket.io ──────────────────────────────────────────────────────
@@ -134,7 +135,9 @@ function startPollingCycles() {
 
   // 오신트는 글 페이지에만 쓰므로 그 페이지를 켰을 때만 받는다. GDELT 는 요청이 잦으면 막는다.
   if (process.env.SITE_URL) {
-    const run = (fn, tag) => () => fn().then(r => log(tag, JSON.stringify(r)))
+    // 봇은 토큰이 있을 때만 켠다. 새 자료를 받을 때마다 고른 사람에게만 알린다.
+    const bot = process.env.TELEGRAM_BOT_TOKEN && startTelegram({ token: process.env.TELEGRAM_BOT_TOKEN, siteUrl: process.env.SITE_URL, file: path.join(__dirname, 'state', 'telegram.json'), log: (m, level) => log('Telegram', m, level) })
+    const run = (fn, tag) => () => fn().then(r => { log(tag, JSON.stringify(r)); return bot && bot.notify() })
     for (const [fn, ms, tag] of [[run(fetchOfficial, 'Official'), 3600_000, 'Official'], [run(fetchReports, 'Reports'), 900_000, 'Reports']]) {
       fn().catch(e => log(tag, `Fetch error: ${e.message}`, 'error'))
       setInterval(() => fn().catch(e => log(tag, `Fetch error: ${e.message}`, 'error')), ms)

@@ -1,0 +1,6 @@
+{
+  "defaultLevels": ["official", "reported"],
+  "silentLevels": ["rumor"],
+  "maxItemsPerMessage": 10,
+  "rememberHours": 72
+}

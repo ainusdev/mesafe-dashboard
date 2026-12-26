@@ -1,0 +1,90 @@
+// 텔레그램 봇 — 고른 나라와 고른 등급만 받는다.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+const { handle, pickNew, alertsFor, createBot, EMPTY_SENT } = createRequire(import.meta.url)('../server/lib/telegram.js')
+const NOW = Date.UTC(2026, 11, 26, 12), H = 3600_000
+const rep = (level, title, isos = ['SA']) => ({ level, title, url: 'https://a.net/1', source: 'a.net', outlets: 1, at: NOW - H, isos })
+const off = (iso = 'SA', at = NOW) => ({ level: 'official', iso, title: `${iso} - Level 3`, url: 'https://travel.state.gov/x', source: 'US', at })
+const snap = (o = {}) => ({ official: [], reports: [], officialAt: NOW, reportsAt: NOW, ...o })
+const ctx = { osint: snap(), now: NOW, siteUrl: 'https://mesafe.ainus.dev' }
+const msg = (text, extra = {}) => ({ update_id: 1, message: { chat: { id: 7, type: 'private' }, from: { language_code: 'ko' }, text, ...extra } })
+const tap = data => ({ update_id: 2, callback_query: { id: 'q', data, from: { language_code: 'ko' }, message: { message_id: 5, chat: { id: 7, type: 'private' } } } })
+const ready = { ...EMPTY_SENT, officialReady: true, reportsReady: true }
+
+test('처음에는 공식과 보도만 켜져 있고 루머는 꺼져 있다', () => {
+  const r = handle(msg('/start'), {}, ctx)
+  assert.deepEqual(r.subs[7], { lang: 'ko', levels: ['official', 'reported'], countries: [] })
+  const labels = r.calls[0].params.reply_markup.inline_keyboard.flat().map(b => b.text)
+  assert.ok(labels.some(t => t.startsWith('⬜') && t.includes('루머')))
+  assert.ok(labels.some(t => t.startsWith('✅') && t.includes('공식')))
+})
+test('버튼으로 등급과 나라를 켜고 끈다. 없는 값은 무시한다', () => {
+  let { subs } = handle(msg('/start'), {}, ctx)
+  subs = handle(tap('l:rumor'), subs, ctx).subs
+  subs = handle(tap('l:official'), subs, ctx).subs
+  subs = handle(tap('c:SA'), subs, ctx).subs
+  subs = handle(tap('c:XX'), subs, ctx).subs
+  subs = handle(tap('l:__proto__'), subs, ctx).subs
+  assert.deepEqual(subs[7], { lang: 'ko', levels: ['reported', 'rumor'], countries: ['SA'] })
+})
+test('/stop 은 저장한 것을 지우고, 단체방에서는 움직이지 않는다', () => {
+  const { subs } = handle(msg('/start'), {}, ctx)
+  assert.deepEqual(handle(msg('/stop'), subs, ctx).subs, {})
+  const g = handle(msg('/start', { chat: { id: -9, type: 'group' } }), {}, ctx)
+  assert.deepEqual(g, { subs: {}, calls: [] })
+})
+test('고른 등급과 나라만 간다', () => {
+  const items = [off(), rep('reported', 'Port closed in Jeddah'), rep('rumor', 'Loud bang in Riyadh'), rep('reported', 'Doha airport delays', ['QA'])]
+  const sub = (levels, countries = ['SA']) => ({ lang: 'en', levels, countries })
+  const out = alertsFor({ 1: sub(['official']), 2: sub(['rumor']), 3: sub(['reported']), 4: sub(['official', 'reported', 'rumor'], []) }, items, ctx.siteUrl)
+  assert.deepEqual(out.map(m => m.chat_id), ['1', '2', '3'])
+  assert.match(out[0].text, /OFFICIAL/); assert.doesNotMatch(out[0].text, /RUMOR|REPORTED|Jeddah|bang/)
+  assert.match(out[1].text, /RUMOR · UNCONFIRMED/); assert.equal(out[1].disable_notification, true)
+  assert.match(out[2].text, /Jeddah/); assert.doesNotMatch(out[2].text, /Doha/); assert.equal(out[2].disable_notification, false)
+})
+test('켜자마자 옛 소식을 쏟아내지 않고, 그 뒤 새 소식만 고른다', () => {
+  const first = pickNew(snap({ official: [off()], reports: [rep('rumor', 'Loud bang in Riyadh')] }), EMPTY_SENT, NOW)
+  assert.equal(first.fresh.length, 0)
+  const again = pickNew(snap({ official: [off(), off('SA', NOW + H)], reports: [rep('rumor', 'Loud bang in Riyadh')] }), first.sent, NOW + H)
+  assert.deepEqual(again.fresh.map(i => i.level), ['official'])
+})
+test('루머가 보도로 올라가면 한 번 더 알리고, 되돌아가면 알리지 않는다', () => {
+  const a = pickNew(snap({ reports: [rep('rumor', 'Loud bang heard in Riyadh')] }), ready, NOW)
+  const b = pickNew(snap({ reports: [rep('reported', 'Loud bang heard in Riyadh')] }), a.sent, NOW + H)
+  const c = pickNew(snap({ reports: [rep('rumor', 'Loud bang heard in Riyadh')] }), b.sent, NOW + 2 * H)
+  assert.deepEqual([a, b, c].map(x => x.fresh.length), [1, 1, 0])
+})
+test('자료를 못 받은 상태를 첫 기준으로 삼지 않는다', () => {
+  const a = pickNew(snap({ reportsAt: null }), EMPTY_SENT, NOW)
+  assert.equal(a.sent.reportsReady, false)
+  assert.equal(pickNew(snap({ reports: [rep('reported', 'Port closed')] }), a.sent, NOW).fresh.length, 0)
+})
+test('남의 글자는 안전하게 넣고, 못 받은 자료는 확인 안 됨이라고 한다', () => {
+  const [m] = alertsFor({ 1: { lang: 'en', levels: ['rumor'], countries: ['SA'] } }, [rep('rumor', '<b>Riyadh</b> & "x"')], ctx.siteUrl)
+  assert.match(m.text, /&lt;b&gt;Riyadh&lt;\/b&gt; &amp;/)
+  const r = handle(msg('/now'), { 7: { lang: 'ko', levels: ['official', 'rumor'], countries: ['SA'] } }, { ...ctx, osint: snap({ officialAt: null, reportsAt: null }) })
+  assert.equal(r.calls[0].params.text.match(/확인 안 됨/g).length, 2)
+})
+test('봇은 답하고 저장하며, 차단한 사람은 지우고, 같은 알림을 두 번 보내지 않는다', async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tg-')), 's', 'telegram.json'), sent = []
+  let osint = snap(), updates = [msg('/start'), tap('c:SA')], blocked = false
+  const call = async (method, params) => {
+    if (method === 'getUpdates') return updates.splice(0)
+    if (method === 'sendMessage' && blocked) throw Object.assign(new Error('403'), { response: { status: 403 } })
+    sent.push([method, params]); return true
+  }
+  const bot = createBot({ call, file, siteUrl: ctx.siteUrl, getOsint: () => osint, log: () => {}, gapMs: 0 })
+  await bot.step(); await bot.notify()
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600)
+  sent.length = 0
+  osint = snap({ reports: [{ ...rep('reported', 'Port closed in Jeddah'), at: Date.now() }] })
+  await Promise.all([bot.notify(), bot.notify()])
+  assert.equal(sent.length, 1); assert.match(sent[0][1].text, /Jeddah/)
+  blocked = true; osint = snap({ reports: [rep('reported', 'Runway shut at Dammam airport today')] })
+  await bot.notify()
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).subs, {})
+})

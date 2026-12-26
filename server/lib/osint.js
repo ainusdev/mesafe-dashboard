@@ -24,6 +24,7 @@ const T = {
 const COLOR = { official: '#86efac;color:#052e16', reported: '#93c5fd;color:#0b2545', rumor: '#fbbf24;color:#3b2500' }
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const isFresh = (kind, at, now) => !!at && now - at <= FRESH[kind]
 const words = s => new Set(String(s).toLowerCase().match(/[a-z0-9]{3,}/g) || [])
 const host = d => String(d || '').toLowerCase().replace(/^www\./, '')
 const known = d => CONFIG.knownOutlets.some(k => host(d) === k || host(d).endsWith(`.${k}`))
@@ -74,9 +75,9 @@ function parseUk(iso, slug, d) {
 
 const row = (i, t) => `<li style="margin:12px 0"><span style="background:${COLOR[i.level]};font-weight:700;font-size:.8rem;padding:2px 8px;border-radius:4px">${t[i.level]}</span> <a href="${esc(i.url)}" rel="noopener nofollow">${esc(i.title)}</a><br><span class="muted">${esc(i.source)}${i.outlets > 1 ? ` (${t.outlets(i.outlets)})` : ''}${i.at ? ` · ${new Date(i.at).toISOString().slice(0, i.dateOnly ? 10 : 16).replace('T', ' ')}${i.dateOnly ? '' : ' UTC'}` : ''}</span></li>`
 function renderOsint({ lang, official, reports, officialAt, reportsAt, now }) {
-  const t = T[lang], ok = (at, max) => at && now - at <= max
+  const t = T[lang]
   const part = (fresh, items, unknown, none) => !fresh ? `<p>${unknown}</p>` : items.length ? `<ul style="list-style:none;padding:0">${items.map(i => row(i, t)).join('')}</ul>` : `<p>${none}</p>`
-  return `<h2>${t.h}</h2>${part(ok(officialAt, FRESH.official), official, t.offUnknown, t.offNone)}${part(ok(reportsAt, FRESH.reports), reports.slice(0, 15), t.repUnknown, t.repNone)}<p class="muted">${t.rule(CONFIG.minOutlets)} News links: <a href="https://www.gdeltproject.org/">GDELT Project</a>.</p>`
+  return `<h2>${t.h}</h2>${part(isFresh('official', officialAt, now), official, t.offUnknown, t.offNone)}${part(isFresh('reports', reportsAt, now), reports.slice(0, 15), t.repUnknown, t.repNone)}<p class="muted">${t.rule(CONFIG.minOutlets)} News links: <a href="https://www.gdeltproject.org/">GDELT Project</a>.</p>`
 }
 
 // ─── 받아 오기 ───────────────────────────────────────────────────────────────
@@ -98,4 +99,4 @@ async function fetchReports() {
 }
 const osintFor = iso => ({ official: state.official.filter(i => i.iso === iso), reports: forCountry(state.reports, iso), officialAt: state.officialAt, reportsAt: state.reportsAt })
 
-module.exports = { labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, fetchOfficial, fetchReports, osintFor }
+module.exports = { LABELS: T, isFresh, similar, words, esc, snapshot: () => state, labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, fetchOfficial, fetchReports, osintFor }
