@@ -87,9 +87,11 @@ test('나눈 링크의 미리보기 제목에는 숫자를 넣지 않고, 요약
 })
 test('언어별 미리보기 그림과 로케일, 트위터 카드, 구조화 자료를 넣는다', () => {
   const en = page(), ko = page({ lang: 'ko', osint: OS })
-  assert.match(en, /og:image" content="https:\/\/mesafe.ainus.dev\/og-image.png"/); assert.doesNotMatch(en, /og-image-ko/)
-  assert.match(ko, /og:image" content="https:\/\/mesafe.ainus.dev\/og-image-ko.png"/)
-  assert.match(ko, /twitter:image" content="https:\/\/mesafe.ainus.dev\/og-image-ko.png"/)
+  assert.match(en, /og:image" content="https:\/\/mesafe.ainus.dev\/og-image.jpg"/); assert.doesNotMatch(en, /og-image-ko/)
+  assert.match(en, /twitter:image" content="https:\/\/mesafe.ainus.dev\/og-image.jpg"/)
+  assert.match(ko, /og:image" content="https:\/\/mesafe.ainus.dev\/og-image-ko.jpg"/)
+  assert.match(ko, /twitter:image" content="https:\/\/mesafe.ainus.dev\/og-image-ko.jpg"/)
+  for (const h of [en, ko]) { assert.match(h, /og:image" content="[^"]+\.jpg"/); assert.match(h, /og:image:type" content="image\/jpeg"/); assert.doesNotMatch(h, /og-image[^"]*\.png/) }
   assert.match(en, /og:locale" content="en_US"/); assert.match(en, /og:locale:alternate" content="ko_KR"/)
   assert.match(ko, /og:locale" content="ko_KR"/); assert.match(ko, /og:locale:alternate" content="en_US"/)
   for (const h of [en, ko]) for (const re of [/twitter:card" content="summary_large_image"/, /twitter:title" content=/, /twitter:description" content=/]) assert.match(h, re)
@@ -98,9 +100,27 @@ test('언어별 미리보기 그림과 로케일, 트위터 카드, 구조화 �
   assert.ok(graph.some(n => n['@type'] === 'BreadcrumbList'))
   assert.ok(graph.some(n => n['@type'] === 'Place' && n.name === '사우디아라비아' && n.address.addressCountry === 'SA'))
   assert.equal(graph.find(n => n['@type'] === 'WebPage').inLanguage, 'ko')
+  assert.equal(graph.find(n => n['@type'] === 'WebPage').image, `${SITE}/og-image-ko.jpg`)
+  assert.equal(ldOf(en)['@graph'].find(n => n['@type'] === 'WebPage').image, `${SITE}/og-image.jpg`)
   assert.ok(!graph.some(n => n['@type'] === 'GovernmentService'), 'no consular contact is rendered, so none is claimed')
   const home = ldOf(renderIndex({ lang: 'en', siteUrl: SITE }))
-  assert.equal(home['@type'], 'WebSite'); assert.equal(home.inLanguage, 'en'); assert.equal(home.url, `${SITE}/en`); assert.equal(home.name, 'MESAFE')
+  assert.equal(home['@type'], 'WebSite'); assert.equal(home.inLanguage, 'en'); assert.equal(home.url, `${SITE}/en`); assert.equal(home.name, 'MESAFE'); assert.equal(home.image, `${SITE}/og-image.jpg`)
+  assert.equal(ldOf(renderIndex({ lang: 'ko', siteUrl: SITE })).image, `${SITE}/og-image-ko.jpg`)
+})
+test('미리보기 그림은 1200×630 에 100KB 아래인 JPEG 파일이고, 지도 쪽 머리말도 같은 그림을 가리킨다', () => {
+  const sizeOf = b => { for (let i = 2; i < b.length;) { const m = b[i + 1], len = b.readUInt16BE(i + 2); if (m === 0xc0 || m === 0xc2) return { w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5), progressive: m === 0xc2 }; i += 2 + len } }
+  for (const f of ['og-image.jpg', 'og-image-ko.jpg']) {
+    const b = fs.readFileSync(new URL(`../public/${f}`, import.meta.url))
+    assert.equal(b[0], 0xff); assert.equal(b[1], 0xd8)
+    assert.ok(b.length < 100 * 1024, `${f}: ${b.length}B`)
+    const s = sizeOf(b); assert.equal(s.w, 1200); assert.equal(s.h, 630); assert.ok(s.progressive, f)
+  }
+  const s = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+  assert.match(s, /og:image" content="https:\/\/mesafe\.ainus\.dev\/og-image\.jpg"/)
+  assert.match(s, /twitter:image" content="https:\/\/mesafe\.ainus\.dev\/og-image\.jpg"/)
+  assert.match(s, /og:image:type" content="image\/jpeg"/)
+  assert.match(s, /"image": "https:\/\/mesafe\.ainus\.dev\/og-image\.jpg"/)
+  assert.doesNotMatch(s, /og-image[^"]*\.png/)
 })
 test('사이트맵은 두 언어 주소에 hreflang 짝과 마지막 수정일을 담는다', () => {
   const map = sitemap(SITE, '2026-12-26')

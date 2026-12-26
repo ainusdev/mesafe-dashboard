@@ -8,7 +8,7 @@ const HOUR = 3600_000
 const FRESH_MS = 3 * HOUR
 const LANGS = ['en', 'ko']
 const LOCALE = { en: 'en_US', ko: 'ko_KR' }
-const OG_IMAGE = { en: '/og-image.png', ko: '/og-image-ko.png' }
+const OG_IMAGE = { en: '/og-image.jpg', ko: '/og-image-ko.jpg' }
 const T = {
   en: {
     title: n => `${n} live safety map: satellite heat spots and airports | MESAFE`,
@@ -75,13 +75,13 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-ev]'
 const shareBox = (t, text) => `<p><button class="btn" data-ev="share" data-done="${t.copied}">${t.share}</button> <button class="btn" data-ev="copy" data-done="${t.copied}">${t.copy}</button></p><details><summary>${t.sumTitle}</summary><pre id="sum">${esc(text)}</pre></details>`
 
 // 검색 엔진에 알려 주는 구조. 없는 것은 지어내지 않는다.
-const websiteLd = ({ lang, siteUrl, desc }) => ({ '@context': 'https://schema.org', '@type': 'WebSite', name: 'MESAFE', url: `${siteUrl}/${lang}`, description: desc, inLanguage: lang })
+const websiteLd = ({ lang, siteUrl, desc }) => ({ '@context': 'https://schema.org', '@type': 'WebSite', name: 'MESAFE', url: `${siteUrl}/${lang}`, description: desc, inLanguage: lang, image: `${siteUrl}${OG_IMAGE[lang]}` })
 function countryLd({ country, lang, siteUrl, title, desc }) {
   const url = `${siteUrl}/${lang}/${country.slug}`, name = country.name[lang]
   return {
     '@context': 'https://schema.org',
     '@graph': [
-      { '@type': 'WebPage', url, name: title, description: desc, inLanguage: lang, isPartOf: { '@type': 'WebSite', name: 'MESAFE', url: `${siteUrl}/${lang}` } },
+      { '@type': 'WebPage', url, name: title, description: desc, inLanguage: lang, image: `${siteUrl}${OG_IMAGE[lang]}`, isPartOf: { '@type': 'WebSite', name: 'MESAFE', url: `${siteUrl}/${lang}` } },
       { '@type': 'BreadcrumbList', itemListElement: [
         { '@type': 'ListItem', position: 1, name: 'MESAFE', item: `${siteUrl}/${lang}` },
         { '@type': 'ListItem', position: 2, name, item: url },
@@ -99,7 +99,7 @@ function layout({ lang, path, title, ogTitle = title, desc, siteUrl, body, jsonL
 <link rel="canonical" href="${url}">
 ${LANGS.map(l => `<link rel="alternate" hreflang="${l}" href="${siteUrl}/${l}${path}">`).join('\n')}
 <link rel="alternate" hreflang="x-default" href="${siteUrl}/en${path}">
-<meta property="og:type" content="website"><meta property="og:site_name" content="MESAFE"><meta property="og:locale" content="${LOCALE[lang]}"><meta property="og:locale:alternate" content="${LOCALE[other]}"><meta property="og:title" content="${esc(ogTitle)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${ogImage}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:type" content="website"><meta property="og:site_name" content="MESAFE"><meta property="og:locale" content="${LOCALE[lang]}"><meta property="og:locale:alternate" content="${LOCALE[other]}"><meta property="og:title" content="${esc(ogTitle)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${ogImage}"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(ogTitle)}"><meta name="twitter:description" content="${esc(desc)}"><meta name="twitter:image" content="${ogImage}">
 ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>\n` : ''}<style>body{margin:0;background:#0b0f0d;color:#e5e7eb;font:17px/1.65 system-ui,sans-serif}main{max-width:720px;margin:auto;padding:20px}h1{font-size:1.7rem;line-height:1.3}h2{margin-top:2rem;font-size:1.2rem}a{color:#6ee7a0}table{width:100%;border-collapse:collapse;font-size:.95rem}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #26332c}.big{font-size:1.25rem}.warn{border-left:4px solid #fbbf24;padding:8px 12px;background:#1b1a12}.muted{color:#9ca3af;font-size:.9rem}.btn{font:inherit;border:0;cursor:pointer;margin:4px 0;display:inline-block;padding:12px 18px;background:#14532d;color:#fff;border-radius:8px;text-decoration:none}nav{display:flex;justify-content:space-between}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;background:#111814;padding:12px;border-radius:8px}footer{margin-top:3rem;border-top:1px solid #26332c;padding-top:1rem}footer a{margin-right:14px;display:inline-block}</style>
 </head><body><main><nav><a href="/">MESAFE</a><a href="/${other}${path}" hreflang="${other}">${t.other}</a></nav>
