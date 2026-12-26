@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-const require = createRequire(import.meta.url), { mountFeedback, issueOf, statusOf } = require('../server/lib/feedback.js'), { renderInfo, renderIndex } = require('../server/lib/pages.js'), express = createRequire(new URL('../server/lib/pages.js', import.meta.url))('express')
+const require = createRequire(import.meta.url), { mountFeedback, issueOf, statusOf, createNtfy } = require('../server/lib/feedback.js'), { renderInfo, renderIndex } = require('../server/lib/pages.js'), express = createRequire(new URL('../server/lib/pages.js', import.meta.url))('express')
 const SITE = 'https://mesafe.ainus.dev'
 async function open(o = {}) {
   const file = o.file || path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fb-')), 'feedback.jsonl'), told = [], app = express()
@@ -72,4 +72,66 @@ test('보낸 적이 없는 사람에게는 지난번 글 링크를 보여 주지
     const run = store => { const last = { hidden: true }; new Function('localStorage', 'last', js)(store, last); return last }
     assert.equal(run({}).hidden, true); assert.equal(run({ mesafeTell: 'abcdefghij0123456789' }).href, '/ko/tell/abcdefghij0123456789')
   } finally { f.close() }
+})
+const tick = (ms = 20) => new Promise(r => setTimeout(r, ms))
+test('TELL_NTFY_URL 이 없거나 비어 있으면 ntfy 로 아무것도 보내지 않는다', async () => {
+  const before = [process.env.TELL_NTFY_URL, process.env.TELL_NTFY_TOKEN], calls = []
+  const fake = (...a) => { calls.push(a); return Promise.resolve({ ok: true }) }
+  try {
+    delete process.env.TELL_NTFY_URL; delete process.env.TELL_NTFY_TOKEN
+    await createNtfy({ fetchImpl: fake })({ lang: 'ko', page: '/ko/yemen', text: '틀렸어요', at: '2026-12-26T12:00:00.000Z' })
+    await createNtfy({ url: '   ', token: 'tk_x', fetchImpl: fake })({ lang: 'ko', text: '틀렸어요' })
+    assert.equal(calls.length, 0)
+    const f = await open()
+    try { const r = await f.send({ text: '주소가 없으면 조용히 저장만' }); assert.equal(r.status, 200); assert.equal(f.rows().length, 1) } finally { f.close() }
+  } finally { for (const [k, v] of [['TELL_NTFY_URL', before[0]], ['TELL_NTFY_TOKEN', before[1]]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v } }
+})
+test('제보가 저장되면 ntfy 로 ASCII 제목과 짧은 본문을 보내고, 토큰이 있으면 Bearer 로 붙인다', async () => {
+  const url = 'https://ntfy.example.test/mesafe-test-topic', token = 'tk_test_123', sent = []
+  const notify = createNtfy({ url, token, fetchImpl: async (u, init) => { sent.push({ u, init }); return { ok: true, status: 200 } } })
+  const f = await open({ notify })
+  try {
+    const r = await f.send({ text: '예멘 핀 위치가 틀렸어요\n두 번째 줄', page: '/ko/yemen' })
+    assert.equal(r.status, 200); assert.match(r.url, /\/ko\/tell\/[\w-]{16,}$/)
+    for (let i = 0; i < 20 && !sent.length; i++) await tick(10)
+    assert.equal(sent.length, 1)
+    const [{ u, init }] = sent
+    assert.equal(u, url); assert.equal(init.method, 'POST'); assert.ok(init.signal instanceof AbortSignal)
+    assert.equal(init.headers.Title, 'MESAFE new report'); assert.match(init.headers.Title, /^[\x20-\x7e]+$/, '헤더는 ASCII 만')
+    assert.equal(init.headers.Tags, 'speech_balloon'); assert.equal(init.headers.Priority, 'default'); assert.equal(init.headers.Authorization, `Bearer ${token}`)
+    assert.match(init.body, /^\[ko\] \/ko\/yemen\n예멘 핀 위치가 틀렸어요 두 번째 줄\n\d{4}-\d\d-\d\d \d\d:\d\d UTC$/)
+    assert.ok(Array.from(init.body).length <= 500)
+  } finally { f.close() }
+  const long = [], noTok = createNtfy({ url, fetchImpl: async (u, init) => { long.push(init); return { ok: true } } })
+  await noTok({ lang: 'en', page: '/en/yemen', text: '가'.repeat(2000), at: '2026-12-26T12:00:00.000Z' })
+  assert.equal(long[0].headers.Authorization, undefined, '토큰이 없으면 Authorization 을 붙이지 않는다')
+  assert.ok(Array.from(long[0].body).length <= 500); assert.match(long[0].body, /…\n2026-12-26 12:00 UTC$/)
+})
+test('횟수 제한·스팸 함정·빈 글은 ntfy 로 보내지 않는다', async () => {
+  const sent = [], f = await open({ notify: async p => { sent.push(p) } })
+  try {
+    assert.equal((await f.send({ text: 'trap', website: 'http://x' })).status, 200); assert.equal((await f.send({ text: '  ' })).status, 400)
+    for (let i = 0; i < 6; i++) await f.send({ text: `n${i}` })
+    await tick()
+    assert.deepEqual(sent.map(p => p.text), ['n0', 'n1', 'n2', 'n3', 'n4']); assert.equal(sent[0].lang, 'ko')
+  } finally { f.close() }
+})
+test('ntfy 가 죽거나 응답이 없어도 제보는 그대로 저장되고, 로그에 주소·토큰을 남기지 않는다', async () => {
+  const url = 'https://ntfy.example.test/very-secret-topic', token = 'tk_super_secret_999', logs = [], warn = (tag, msg) => logs.push(String(msg))
+  const down = createNtfy({ url, token, log: warn, fetchImpl: async () => { throw new Error(`connect ECONNREFUSED ${url} ${token}`) } })
+  const f = await open({ notify: down })
+  try {
+    const r = await f.send({ text: '서버가 죽어도 저장' }); assert.equal(r.status, 200); assert.match(r.url, /\/ko\/tell\//); assert.equal(f.rows()[0].text, '서버가 죽어도 저장')
+  } finally { f.close() }
+  for (let i = 0; i < 20 && !logs.length; i++) await tick(10)
+  assert.equal(logs.length, 1); assert.match(logs[0], /<url>/); assert.doesNotMatch(logs.join('\n'), new RegExp(`${url}|${token}`))
+  const slowLogs = []
+  const hanging = createNtfy({ url, timeoutMs: 40, log: (tag, msg) => slowLogs.push(String(msg)), fetchImpl: (u, init) => new Promise((_, no) => init.signal.addEventListener('abort', () => no(init.signal.reason))) })
+  const g = await open({ notify: hanging })
+  try {
+    const started = Date.now(), r = await g.send({ text: '느린 푸시' }); assert.equal(r.status, 200)
+    assert.ok(Date.now() - started < 500, '제출은 ntfy 를 기다리지 않는다')
+    await tick(80)
+    assert.equal(slowLogs.length, 1); assert.match(slowLogs[0], /TimeoutError|aborted|timeout/i)
+  } finally { g.close() }
 })

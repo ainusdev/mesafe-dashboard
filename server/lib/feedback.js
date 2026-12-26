@@ -9,12 +9,37 @@ const SITE = require('../data/site.json')
 const { log } = require('./logger')
 const { LANGS, layout, esc } = require('./pages')
 
-const MAX = 1000, WINDOW_MS = 600_000, PER_PERSON = 5, PER_DAY = 50
+const MAX = 1000, WINDOW_MS = 600_000, PER_PERSON = 5, PER_DAY = 50, NTFY_MAX = 500, NTFY_TIMEOUT_MS = 4000
 const T = {
   en: { title: 'Report a mistake', desc: 'Tell us what is wrong on MESAFE without giving your name.', note: 'We do not ask for your name or contact. What you write is posted where anyone can read it, so leave out phone numbers and other personal details.', label: 'What is wrong?', send: 'Send', thanks: 'Thank you', done: 'Keep this address to see the result. Only people with the address can open it.', status: { received: 'Received', checking: 'Checking the facts', applied: 'Corrected', declined: 'Not changed', unknown: 'We cannot load the result right now. Please open this page again later.' }, explain: { received: 'We will check it soon.', checking: 'We compare it with the original source before we change anything.', applied: '', declined: '' }, why: 'Reason', noWhy: 'We have not written the reason yet.', yours: 'What you wrote', last: 'See the result of your last report', empty: 'Please write what is wrong.', busy: 'Too many messages just now. Please try again in 10 minutes.', back: 'Back to the map' },
   ko: { title: '틀린 내용 알리기', desc: '이름을 밝히지 않고 MESAFE의 틀린 내용을 알려 주세요.', note: '이름이나 연락처는 받지 않습니다. 보낸 글은 누구나 볼 수 있는 곳에 올라가니 전화번호 같은 개인정보는 적지 마세요.', label: '무엇이 틀렸나요?', send: '보내기', thanks: '고맙습니다', done: '이 주소를 저장해 두면 결과를 볼 수 있습니다. 주소를 아는 사람만 볼 수 있습니다.', status: { received: '접수됨', checking: '확인 중', applied: '반영됨', declined: '반려됨', unknown: '지금은 결과를 불러오지 못했습니다. 나중에 다시 열어 주세요.' }, explain: { received: '곧 확인하겠습니다.', checking: '원문과 맞는지 확인한 다음에만 고칩니다.', applied: '', declined: '' }, why: '이유', noWhy: '이유를 아직 적지 않았습니다.', yours: '보낸 글', last: '지난번에 보낸 글의 결과 보기', empty: '무엇이 틀렸는지 적어 주세요.', busy: '지금은 글이 너무 많습니다. 10분 뒤에 다시 보내 주세요.', back: '지도로 돌아가기' },
 }
 const pageOf = p => (/^\/[a-z0-9/-]{0,80}$/.test(p || '') ? p : '')
+
+// 새 제보를 ntfy 로 푸시한다. 주소는 TELL_NTFY_URL 환경 변수로만 받고, 없으면 아무것도 하지 않는다.
+// 제목은 헤더라서 ASCII 만 쓴다(한국어는 fetch 가 ByteString 오류로 거부한다). 주소와 토큰은 로그에 남기지 않는다.
+const ntfyText = ({ lang = '', page = '', text = '', at = '' }) => {
+  const head = `[${lang || '?'}] ${page || '/'}`, tail = at ? `\n${String(at).slice(0, 16).replace('T', ' ')} UTC` : ''
+  const room = Math.max(1, NTFY_MAX - Array.from(head).length - Array.from(tail).length - 1)
+  const chars = Array.from(String(text).replace(/\s+/g, ' ').trim())
+  return `${head}\n${chars.length > room ? `${chars.slice(0, room - 1).join('')}…` : chars.join('')}${tail}`
+}
+function createNtfy({ url = process.env.TELL_NTFY_URL, token = process.env.TELL_NTFY_TOKEN, fetchImpl, timeoutMs = NTFY_TIMEOUT_MS, log: warn = log } = {}) {
+  const target = String(url || '').trim(), key = String(token || '').trim()
+  if (!/^https?:\/\/\S+$/i.test(target)) return async () => {}
+  const hide = s => { let t = String(s); if (key) t = t.split(key).join('<token>'); return t.split(target).join('<url>') }
+  return async payload => {
+    const headers = { Title: 'MESAFE new report', Tags: 'speech_balloon', Priority: 'default' }
+    if (key) headers.Authorization = `Bearer ${key}`
+    try {
+      const doFetch = fetchImpl || ((...a) => globalThis.fetch(...a))
+      const res = await doFetch(target, { method: 'POST', headers, body: ntfyText(payload), signal: AbortSignal.timeout(timeoutMs) })
+      if (res && res.ok === false) warn('Feedback', `ntfy ${res.status}`, 'warn')
+    } catch (e) {
+      warn('Feedback', `ntfy: ${hide(e?.message || e?.name || e)}`, 'warn')
+    }
+  }
+}
 
 // 남의 글은 글상자 안에만 넣어 사람을 부르거나 서식을 바꾸지 못하게 한다
 function issueOf({ text, page, at }, siteUrl) {
@@ -37,7 +62,7 @@ function statusOf(issue, comments) {
   return { key: issue.state_reason === 'completed' ? 'applied' : 'declined', reason: reply ? reply.body.replace(/^답변:\s*/, '').trim() : '' }
 }
 
-function mountFeedback(app, { siteUrl, file = path.join(__dirname, '..', 'state', 'feedback.jsonl'), tell = toGitHub(siteUrl), read = fromGitHub, keepMs = 60_000 }) {
+function mountFeedback(app, { siteUrl, file = path.join(__dirname, '..', 'state', 'feedback.jsonl'), tell = toGitHub(siteUrl), read = fromGitHub, keepMs = 60_000, notify = createNtfy() }) {
   const rows = new Map(), results = new Map()   // 비밀 번호 → 보낸 글, 이슈 번호 → 결과
   const write = o => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.appendFileSync(file, `${JSON.stringify(o)}\n`, { mode: 0o600 }) }
   const keep = o => rows.set(o.id, { ...rows.get(o.id), ...o })
@@ -67,6 +92,8 @@ function mountFeedback(app, { siteUrl, file = path.join(__dirname, '..', 'state'
       if (!allowed(req.get('cf-connecting-ip') || req.ip)) return send(res, 429, form(lang, String(from), t.busy))
       const row = { id: randomBytes(15).toString('base64url'), at: new Date().toISOString(), page: pageOf(String(from)), text: clean }
       write(row); keep(row)
+      // 횟수 제한과 저장을 마친 뒤에만, 기다리지 않고 푸시한다. 느리거나 꺼져 있어도 제출은 그대로 진행한다.
+      Promise.resolve().then(() => notify({ lang, ...row })).catch(() => {})
       try { const issue = await tell(row); if (issue > 0) { write({ id: row.id, issue }); keep({ id: row.id, issue }) } log('Feedback', `issue ${issue}`) } catch (e) { log('Feedback', `issue failed, kept in file: ${e.message}`, 'error') }
       res.redirect(303, `/${lang}/tell/${row.id}`)
     })
@@ -80,4 +107,4 @@ function mountFeedback(app, { siteUrl, file = path.join(__dirname, '..', 'state'
   }
 }
 const checkGitHub = () => gh([`repos/${SITE.issueRepo}`, '--jq', '.has_issues'], '').then(o => log('Feedback', `GitHub ready: ${o.trim()}`), e => log('Feedback', `GitHub not ready: ${e.message}`, 'warn'))
-module.exports = { mountFeedback, issueOf, statusOf, checkGitHub }
+module.exports = { mountFeedback, issueOf, statusOf, checkGitHub, createNtfy, ntfyText }
