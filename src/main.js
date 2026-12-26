@@ -14,8 +14,8 @@ let list = [], at = 0, online = true, map, card
 // ─── 글 ───────────────────────────────────────────────────────────────────
 document.documentElement.lang = lang; document.title = t.title
 for (const [id, text] of Object.entries({ h1: t.h1, other: t.other, note: t.note, back: t.back, help: t.help, source: t.source, 'key-military': t.military })) $(id).textContent = text
-const fabWay = $('fab-way'), fabCoffee = $('fab-coffee'); fabWay.href = `/${lang}/ways`
-for (const [el, label] of [[fabWay, t.fabWay], [fabCoffee, t.tip]]) { el.setAttribute('aria-label', label); el.title = label }
+const fabWay = $('fab-way'), fabTg = $('fab-tg'), fabCoffee = $('fab-coffee'); fabWay.href = `/${lang}/ways`
+for (const [el, label] of [[fabWay, t.fabWay], [fabTg, t.fabTg], [fabCoffee, t.tip]]) { el.setAttribute('aria-label', label); el.title = label }
 $('home').href = $('back').href = `/${lang}`; $('other').href = `/map?lang=${lang === 'ko' ? 'en' : 'ko'}`
 $('help').href = lang === 'ko' ? 'tel:+82-2-3210-0404' : `/${lang}`
 const show = () => {

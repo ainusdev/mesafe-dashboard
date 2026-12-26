@@ -62,7 +62,7 @@ function statusOf(issue, comments) {
   return { key: issue.state_reason === 'completed' ? 'applied' : 'declined', reason: reply ? reply.body.replace(/^답변:\s*/, '').trim() : '' }
 }
 
-function mountFeedback(app, { siteUrl, file = path.join(__dirname, '..', 'state', 'feedback.jsonl'), tell = toGitHub(siteUrl), read = fromGitHub, keepMs = 60_000, notify = createNtfy() }) {
+function mountFeedback(app, { siteUrl, file = path.join(__dirname, '..', 'state', 'feedback.jsonl'), tell = toGitHub(siteUrl), read = fromGitHub, keepMs = 60_000, notify = createNtfy(), getBotName = () => '' }) {
   const rows = new Map(), results = new Map()   // 비밀 번호 → 보낸 글, 이슈 번호 → 결과
   const write = o => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.appendFileSync(file, `${JSON.stringify(o)}\n`, { mode: 0o600 }) }
   const keep = o => rows.set(o.id, { ...rows.get(o.id), ...o })
@@ -73,7 +73,7 @@ function mountFeedback(app, { siteUrl, file = path.join(__dirname, '..', 'state'
     try { const now = { ...statusOf(...await read(row.issue)), at: Date.now() }; results.set(row.issue, now); return now } catch (e) { log('Feedback', `result ${row.issue}: ${e.message}`, 'warn'); return { key: 'unknown', reason: '' } }
   }
   const seen = new Map(); let day = '', today = 0
-  const page = (lang, body, secret) => layout({ lang, path: '/tell', title: `${T[lang].title} | MESAFE`, desc: T[lang].desc, siteUrl, body, secret })
+  const page = (lang, body, secret) => layout({ lang, path: '/tell', title: `${T[lang].title} | MESAFE`, desc: T[lang].desc, siteUrl, body, secret, fabs: { botName: getBotName(), way: 'show' } })
   const form = (lang, from, error = '') => page(lang, `<h1>${T[lang].title}</h1><p>${T[lang].note}</p>${error ? `<p role="alert"><strong>${error}</strong></p>` : ''}<form class="tell" method="post" action="/${lang}/tell"><label for="text">${T[lang].label}</label><textarea id="text" name="text" rows="6" maxlength="${MAX}" required></textarea><input type="hidden" name="page" value="${esc(pageOf(from))}"><p class="trap" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off"></p><button type="submit">${T[lang].send}</button></form><p class="go"><a id="last" hidden>${T[lang].last}</a></p><script>try{const i=localStorage.mesafeTell;if(i&&/^[\\w-]+$/.test(i)){last.href='/${lang}/tell/'+i;last.hidden=false}}catch{}</script>`)
   const allowed = who => {
     const now = Date.now(), date = new Date(now).toISOString().slice(0, 10); if (date !== day) { day = date; today = 0 }

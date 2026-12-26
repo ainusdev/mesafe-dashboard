@@ -21,7 +21,7 @@ module.exports = {
   privacy: {
     en: { title: 'Privacy', desc: 'What MESAFE stores about visitors and Telegram bot users, and how to delete it.', body: `
 <p>Last updated: 26 December 2026</p>
-<h2>Website</h2><ul><li>No sign-up. We do not ask for your name and we do not track your location. If you choose the country you are in, the choice stays in your browser and is not sent to us.</li><li>Google Analytics counts visits and button taps and uses cookies. In the European Economic Area, the UK and Switzerland its cookies are off.</li><li>Cloudflare delivers the site and counts visits, so it handles your IP address.</li><li>The aircraft map loads map images from Mapbox and NASA, so they see your IP address.</li></ul>
+<h2>Website</h2><ul><li>No sign-up. We do not ask for your name and we do not track your location. If you choose the country you are in, the choice stays in your browser and is not sent to us.</li><li>Google Analytics counts visits and button taps and uses cookies. In the European Economic Area, the UK and Switzerland its cookies are off.</li><li>Cloudflare delivers the site and counts visits, so it handles your IP address.</li><li>We keep a live count of how many people are on each page, by country. It uses no cookies and no lasting identifier: a random number that disappears when the tab closes keeps one tab from being counted twice, and the totals stay in server memory for 90 seconds at most. We do not store IP addresses; the two-letter country code comes from Cloudflare's CF-IPCountry header.</li><li>The aircraft map loads map images from Mapbox and NASA, so they see your IP address.</li></ul>
 <h2>Telegram bot</h2><p>We store your chat number, language, chosen countries and chosen kinds of news, only to send your alerts. Send /stop to delete them at once.</p>
 <h2>Reports of mistakes</h2><p>We keep what you wrote, the time and the page you came from, and post it as a public issue on GitHub. We do not store who sent it. Your browser remembers the address of your last report so that you can see the result.</p>
 <h2>Donations</h2><p>Donations are handled by Buy Me a Coffee. We never see your card number.</p>
@@ -29,7 +29,7 @@ module.exports = {
 <h2>Questions</h2>${contact('en', 'Contact us')}` },
     ko: { title: '개인정보 안내', desc: 'MESAFE가 방문자와 텔레그램 봇 이용자에 대해 무엇을 저장하고 어떻게 지우는지 알려 드립니다.', body: `
 <p>마지막으로 고친 날: 2026년 12월 26일</p>
-<h2>사이트</h2><ul><li>회원 가입이 없습니다. 이름을 묻지 않고 위치를 추적하지 않습니다. 내가 있는 나라를 고르면 쓰시는 브라우저에만 저장하고 저희에게 보내지 않습니다.</li><li>Google Analytics로 방문 수와 버튼 누름을 셉니다. 이때 쿠키를 씁니다. 유럽경제지역, 영국, 스위스에서는 쿠키를 끕니다.</li><li>Cloudflare가 사이트를 전달하고 방문 수를 세므로 IP 주소를 처리합니다.</li><li>비행기 지도는 Mapbox와 NASA에서 지도 그림을 받아 오므로 두 곳이 IP 주소를 봅니다.</li></ul>
+<h2>사이트</h2><ul><li>회원 가입이 없습니다. 이름을 묻지 않고 위치를 추적하지 않습니다. 내가 있는 나라를 고르면 쓰시는 브라우저에만 저장하고 저희에게 보내지 않습니다.</li><li>Google Analytics로 방문 수와 버튼 누름을 셉니다. 이때 쿠키를 씁니다. 유럽경제지역, 영국, 스위스에서는 쿠키를 끕니다.</li><li>Cloudflare가 사이트를 전달하고 방문 수를 세므로 IP 주소를 처리합니다.</li><li>지금 몇 명이 어느 화면에 있는지 나라별로 익명 집계합니다. 쿠키나 오래 남는 표식은 쓰지 않습니다. 탭을 닫으면 사라지는 임시 번호로 같은 탭을 두 번 세지 않을 뿐이고, 합계는 서버 메모리에 90초까지만 남습니다. IP 주소는 저장하지 않고, 나라 코드는 Cloudflare가 넘겨주는 CF-IPCountry 두 글자만 씁니다.</li><li>비행기 지도는 Mapbox와 NASA에서 지도 그림을 받아 오므로 두 곳이 IP 주소를 봅니다.</li></ul>
 <h2>텔레그램 봇</h2><p>알림을 보내기 위해 대화방 번호, 언어, 고른 나라와 소식 종류만 저장합니다. /stop 을 보내면 바로 지웁니다.</p>
 <h2>틀린 내용 알리기</h2><p>보낸 글과 시각, 보고 있던 화면 주소를 저장하고 GitHub의 공개 이슈로 올립니다. 누가 보냈는지는 저장하지 않습니다. 결과를 다시 볼 수 있게 마지막 제보의 주소를 쓰시는 브라우저에만 저장합니다.</p>
 <h2>후원</h2><p>후원 결제는 Buy Me a Coffee가 처리합니다. 저희는 카드 번호를 볼 수 없습니다.</p>

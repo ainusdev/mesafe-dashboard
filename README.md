@@ -78,8 +78,11 @@ npm run dev
 
 ```
 GET /health
-→ { status, uptime, connections, counts: { aircraft, fires } }
+→ { status, uptime, connections, counts: { aircraft, fires }, live: { total, byPage, byCountry } }
 ```
+
+`live` is an anonymous in-memory count of people on the site right now (90 s TTL, no cookies, no IPs stored).
+SSR pages send a small `POST /api/ping` every 30 s while visible; the `/map` app is counted through its Socket.IO connection.
 
 ---
 
@@ -170,7 +173,8 @@ Base URL: `https://api.mesafe.ainus.dev`
 | Endpoint | Description |
 |----------|-------------|
 | `GET /` | Full dashboard data (health + all datasets) |
-| `GET /health` | Server status, uptime, socket connections, data counts |
+| `GET /health` | Server status, uptime, socket connections, data counts, and `live` aggregate presence |
+| `POST /api/ping` | Anonymous presence ping from SSR pages: `{ id, path, leave? }` → 204. The tab id is used only to deduplicate and is never returned or logged |
 | `GET /aircraft` | Current aircraft data |
 | `GET /fires` | Current fire hotspot data |
 | `GET /airports` | Middle East airport data |

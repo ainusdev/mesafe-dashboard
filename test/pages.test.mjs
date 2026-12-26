@@ -67,10 +67,17 @@ test('목록은 한눈에 보는 상황판이고, 모르는 것은 모른다고 
   assert.match(html, /3단계 여행 재검토/); assert.match(html, /확인 안 됨/)
   assert.match(renderIndex({ lang: 'en', siteUrl: SITE, rows: { SA: row, IQ: dark } }), /Level 3: Reconsider Travel/)
 })
-test('봇이 켜져 있을 때만 텔레그램 알림 버튼을 보여 준다', () => {
-  assert.match(page({ botName: 'mesafe_bot' }), /https:\/\/t\.me\/mesafe_bot\?start=SA"/)
+test('봇이 켜져 있을 때만 텔레그램 알림을 보여 주고, 첫 화면에는 위쪽 알림 버튼 없이 떠 있는 원만 둔다', () => {
+  assert.match(page({ botName: 'mesafe_bot' }), /<a data-ev="open_telegram" href="https:\/\/t\.me\/mesafe_bot\?start=SA"/)
   assert.doesNotMatch(page(), /t\.me/)
-  assert.match(renderIndex({ lang: 'ko', siteUrl: SITE, botName: 'mesafe_bot' }), /https:\/\/t\.me\/mesafe_bot"/)
+  assert.match(page({ botName: 'mesafe_bot' }).match(/<p class="go">[\s\S]*?<\/p>/)[0], /t\.me\/mesafe_bot\?start=SA/, '나라 화면 위쪽 버튼 줄에는 그대로 둔다')
+  for (const lang of ['ko', 'en']) {
+    const home = renderIndex({ lang, siteUrl: SITE, botName: 'mesafe_bot', rows: {}, now: NOW, news: [], strikes: [] })
+    assert.match(home, /<a class="fab fab-tg" data-ev="open_telegram" href="https:\/\/t\.me\/mesafe_bot"/)
+    assert.doesNotMatch(home.match(/<p class="go">[\s\S]*?<\/p>/)[0], /open_telegram|t\.me/, '첫 화면 위쪽 버튼 줄에는 인라인 텔레그램 알림이 없다')
+    assert.equal((home.match(/data-ev="open_telegram"/g) || []).length, 1, '떠 있는 텔레그램 원 하나만 남는다')
+  }
+  assert.doesNotMatch(renderIndex({ lang: 'ko', siteUrl: SITE, rows: {}, now: NOW, news: [], strikes: [] }), /t\.me/, '봇이 없으면 떠 있는 원도 없다')
 })
 const OS = { official: [{ level: 'official', iso: 'SA', title: 'Saudi Arabia - Level 3: Reconsider Travel', url: 'https://travel.state.gov/x', source: 'US Department of State', at: NOW }], reports: [{ level: 'reported', title: 'Port <closed> in Jeddah', url: 'https://a.net/1', source: 'reuters.com', outlets: 1, at: NOW, isos: ['SA'] }, { level: 'rumor', title: 'Loud bang', url: 'https://b.net/1', source: 'b.net', outlets: 1, at: NOW, isos: ['SA'] }], officialAt: NOW, reportsAt: NOW }
 test('단체방에 붙일 요약에는 실제 숫자와 주소가 있고 루머 제목은 넣지 않는다', () => {
@@ -282,4 +289,14 @@ test('휴대폰에서는 길 찾기 버튼이 한 줄을 다 쓰고, 위쪽 버�
   assert.match(info, /<a class="fab fab-way on"/); assert.match(info, /<a class="fab fab-tg" data-ev="open_telegram"/); assert.doesNotMatch(info, /fab-tg on/)
   const { renderWays } = createRequire(import.meta.url)('../server/lib/routes.js'), ways = renderWays({ lang: 'ko', siteUrl: SITE, legs: [], checkedAt: NOW, now: NOW, botName: 'mesafe_bot' })
   assert.doesNotMatch(ways, /<a class="fab fab-way"/); assert.match(ways, /<a class="fab fab-tg" data-ev="open_telegram"/); assert.match(ways, /<a class="fab fab-coffee"/)
+  // /map SPA: 같은 순서(길 찾기·텔레그램·커피)와 같은 모양의 원 세 개
+  const spa = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'), spaCss = fs.readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
+  const mapOrder = ['fab fab-way', 'fab fab-tg', 'fab fab-coffee'].map(c => spa.indexOf(`class="${c}`)); assert.ok(mapOrder[0] > 0 && mapOrder[0] < mapOrder[1] && mapOrder[1] < mapOrder[2])
+  assert.match(spa, /<a class="fab fab-tg" id="fab-tg" data-ev="open_telegram" href="https:\/\/t\.me\/mesafe_bot" rel="noopener" aria-label="텔레그램 알림 구독" title="텔레그램 알림 구독">/)
+  assert.match(spa, /<a class="fab fab-coffee" id="fab-coffee"/)
+  assert.match(spaCss, /\.fab-tg\{background:#26a5e4;color:#fff\}/); assert.match(spaCss, /\.fab-coffee\{background:#ffdd00;color:#14213a\}/)
+  assert.match(fs.readFileSync(new URL('../src/planes.js', import.meta.url), 'utf8'), /fabTg: '텔레그램 알림 구독'[\s\S]*fabTg: 'Subscribe on Telegram'/)
+  assert.match(fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), /\[fabTg, t\.fabTg\]/)
+  const dist = new URL('../dist/index.html', import.meta.url)
+  if (fs.existsSync(dist)) { const d = fs.readFileSync(dist, 'utf8'); assert.match(d, /class="fab fab-tg"[^>]*data-ev="open_telegram"/); assert.match(d, /class="fab fab-coffee"/) }
 })

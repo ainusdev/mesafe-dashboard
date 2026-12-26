@@ -4,13 +4,13 @@ export const T = {
     title: '지금 뜬 비행기 | MESAFE', h1: '지금 뜬 비행기', other: 'English', pick: '나라로 이동', me: '나라 고르기', count: n => `비행기 ${n.toLocaleString('ko')}대`, unknown: '비행기 위치: 확인 안 됨', wait: '비행기 위치를 받는 중', lost: '연결이 끊겼습니다. 다시 연결하고 있습니다.',
     now: '방금 받은 위치', old: m => `${m}분 전 위치`, source: '출처', military: '군용기로 등록됨', airport: '공항', noMap: '이 브라우저에서는 지도를 열 수 없습니다. 크롬이나 사파리 최신 버전으로 열어 주세요.',
     note: '지상 수신기가 잡은 비행기만 나옵니다. 이란, 예멘, 사우디 서부는 수신기가 적어 거의 비어 보입니다. 비행기가 없다고 하늘길이 막혔다는 뜻은 아닙니다.',
-    tip: '커피 한 잔 보내기', fabWay: '갈 수 있는 길 찾기', help: '영사안전콜센터 +82-2-3210-0404', back: '지금 중동', type: '기종', kind: '종류', altitude: '고도', speed: '속도', from: '등록 나라', kmh: n => `시속 ${n}km`, open: '운항 여부는 항공사에 확인하세요.', close: '닫기',
+    tip: '커피 한 잔 보내기', fabWay: '갈 수 있는 길 찾기', fabTg: '텔레그램 알림 구독', help: '영사안전콜센터 +82-2-3210-0404', back: '지금 중동', type: '기종', kind: '종류', altitude: '고도', speed: '속도', from: '등록 나라', kmh: n => `시속 ${n}km`, open: '운항 여부는 항공사에 확인하세요.', close: '닫기',
   },
   en: {
     title: 'Aircraft in the air now | MESAFE', h1: 'In the air now', other: '한국어', pick: 'Go to a country', me: 'Choose a country', count: n => `${n.toLocaleString('en')} aircraft`, unknown: 'Aircraft positions: not confirmed', wait: 'Getting aircraft positions', lost: 'Connection lost. Reconnecting.',
     now: 'Positions just in', old: m => `Positions from ${m} min ago`, source: 'Source', military: 'Registered as military', airport: 'Airport', noMap: 'This browser cannot open the map. Please use a recent version of Chrome or Safari.',
     note: 'The map shows only aircraft picked up by ground receivers. Iran, Yemen and western Saudi Arabia have few receivers and look almost empty. An empty sky here does not mean the airspace is closed.',
-    tip: 'Buy me a coffee', fabWay: 'Find a way out', help: 'Emergency: call the local police or your embassy', back: 'Middle East now', type: 'Type', kind: 'Kind', altitude: 'Altitude', speed: 'Speed', from: 'Registered in', kmh: n => `${n} km/h`, open: 'Check with your airline whether flights are running.', close: 'Close',
+    tip: 'Buy me a coffee', fabWay: 'Find a way out', fabTg: 'Subscribe on Telegram', help: 'Emergency: call the local police or your embassy', back: 'Middle East now', type: 'Type', kind: 'Kind', altitude: 'Altitude', speed: 'Speed', from: 'Registered in', kmh: n => `${n} km/h`, open: 'Check with your airline whether flights are running.', close: 'Close',
   },
 }
 export function received(at, now, lang) { const m = Math.floor((now - at) / 60000); return m < 1 ? T[lang].now : T[lang].old(m) }

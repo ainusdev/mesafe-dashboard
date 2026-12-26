@@ -29,6 +29,7 @@ const { mountFeedback, checkGitHub }             = require('./lib/feedback')
 const { mountPhotos }                             = require('./lib/photos')
 const { fetchOfficial, fetchReports, osintFor }   = require('./lib/osint')
 const { startTelegram }                           = require('./lib/telegram')
+const { createPresence, mountPresence, withLive } = require('./lib/presence')
 const { fetchAirspaceStatus, getCachedAirspaceStatus }  = require('./lib/notam')
 
 // ─── Express + Socket.io ──────────────────────────────────────────────────────
@@ -43,15 +44,18 @@ const io = new Server(server, {
   pingTimeout:  20000,
   transports:   ['polling', 'websocket'],
 })
+// 지금 사이트를 보는 사람 — 메모리에만 두는 익명 집계. IP·쿠키·기록은 남기지 않는다
+const presence = createPresence()
 
 app.disable('x-powered-by')
 app.use(cors())
 app.use(express.json())
+mountPresence(app, presence)
 mountWeb(app, process.env.WEB_DIR, { mapPath: process.env.SITE_URL ? '/map' : undefined })
 // 나라별 글 페이지와 사이트맵 — SITE_URL 이 있을 때만
 if (process.env.SITE_URL) {
   mountPhotos(app); mountAds(app)
-  mountFeedback(app, { siteUrl: process.env.SITE_URL }); checkGitHub()
+  mountFeedback(app, { siteUrl: process.env.SITE_URL, getBotName: () => telegramBot?.name }); checkGitHub()
   const roadsNow = () => ({ ...routes.state(), ...borders.state(), levels: { ...borders.state().levels, ...adviceLevels() } }), stateOf = iso => ({ fires: fireData, airports: airportData, firesCheckedAt, osint: osintFor(iso), botName: telegramBot?.name, legs: routes.state().legs, legsAt: routes.state().checkedAt })
   mountWays(app, () => ({ ...roadsNow(), botName: telegramBot?.name }), { siteUrl: process.env.SITE_URL }); mountPages(app, stateOf, { siteUrl: process.env.SITE_URL }); mountBoard(app, stateOf, roadsNow, { siteUrl: process.env.SITE_URL })
 }
@@ -234,6 +238,8 @@ setInterval(() => {
 
 io.on('connection', (socket) => {
   log('Socket', `Client connected: ${socket.id}`)
+  // /map 화면은 이 연결로 센다(같은 화면에 /api/ping 을 따로 보내지 않는다)
+  presence.touch(`s-${socket.id}`, '/map', socket.handshake.headers['cf-ipcountry'])
 
   let lastInit = 0
   socket.on('data:init', async () => {
@@ -265,6 +271,7 @@ io.on('connection', (socket) => {
   })
 
   socket.on('disconnect', () => {
+    presence.leave(`s-${socket.id}`)
     log('Socket', `Client disconnected: ${socket.id}`)
   })
 })
@@ -289,7 +296,7 @@ app.get('/', (req, res) => {
 })
 
 app.get('/health', (req, res) => {
-  res.json({
+  res.json(withLive({
     status: 'ok',
     uptime: Math.floor(process.uptime()),
     connections: io.engine.clientsCount,
@@ -298,7 +305,7 @@ app.get('/health', (req, res) => {
       fires: fireData.length,
       airspaceTracked: airspaceStatus ? Object.keys(airspaceStatus).length : 0,
     },
-  })
+  }, presence))
 })
 
 app.get('/aircraft',    (req, res) => res.json(aircraftNow()))

@@ -9,6 +9,7 @@ const path = require('path')
 const { renderOsint, newsList, strikeName, isFresh, LABELS: osintText } = require('./osint')
 const { relTag, LIVE } = require('./time')
 const { HOME, viewOf, renderMap } = require('./map')
+const { LIVE_PING } = require('./presence')
 const CITIES = require('../data/cities.json')
 const ROUTES = require('../data/routes.json')
 const { A, land } = require('./places')
@@ -153,9 +154,10 @@ ${ADS.box(kind, lang)}<footer><p>${t.support}</p><p><a class="give" data-ev="don
 <p><a href="/${lang}/about">${t.about}</a><a href="/${lang}/privacy">${t.privacy}</a><a href="/${lang}/tell?p=/${lang}${path}">${t.contact}</a><a href="${esc(SITE.sourceUrl)}" rel="noopener">${t.source}</a></p></footer>
 ${summary ? `<pre id="sum" hidden>${esc(summary)}</pre>` : ''}
 ${fabStack(lang, t, fabs)}
-${secret ? '' : LIVE}${secret ? '' : ANALYTICS}</body></html>`
+${secret ? '' : LIVE}${secret ? '' : ANALYTICS}${LIVE_PING}</body></html>`
 }
 
+// 나라 화면 위쪽 버튼 줄의 텔레그램 알림 링크. 첫 화면은 늘 떠 있는 텔레그램 원(.fab-tg)만 둔다.
 const tgButton = (t, name, iso) => (name ? `<a data-ev="open_telegram" href="https://t.me/${esc(name)}${iso ? `?start=${iso}` : ''}" rel="noopener">${t.tg}</a>` : '')
 
 function renderCountry({ country, lang, fires, airports, checkedAt, now, siteUrl, osint, botName, legs = [], legsAt }) {
@@ -233,7 +235,7 @@ function renderIndex({ lang, siteUrl, rows, botName, now, news, strikes }) {
   const latest = !news ? `<p>${t.freshUnknown}</p>` : fresh.length ? newsList(fresh, { lang, now, countries: true }) : `<p>${t.freshNone}</p>`
   const hits = !strikes ? `<p>${t.hitsUnknown}</p>` : strikes.length ? `<div class="hits">${newsList(strikes, { lang, now, head: s => strikeName(s, lang) })}</div><p class="note">${pinNote(t, strikes)}</p>` : `<p>${t.hitsNone}</p>`
   const at = now || Date.now(), hero = { title: t.h1, line: placePicker(t, lang), map: renderMap({ view: HOME, lang, now: at, countries: COUNTRIES, labels: true, strikes: strikes || [], levels: Object.fromEntries(COUNTRIES.map(c => [c.iso, levelOf(line(c).advice)])) }) }
-  const body = `<p class="note">${t.warn}</p><p class="go"><a class="main" data-ev="open_ways" href="/${lang}/ways">${t.ways}</a>${tgButton(t, botName)}<a class="desk" data-ev="open_board" href="/${lang}/board">${t.board}</a></p>
+  const body = `<p class="note">${t.warn}</p><p class="go"><a class="main" data-ev="open_ways" href="/${lang}/ways">${t.ways}</a><a class="desk" data-ev="open_board" href="/${lang}/board">${t.board}</a></p>
 <div class="cols"><section><h2 id="hits"${strikes?.length ? ' class="hot"' : ''}>${t.hitsH}</h2>${hits}<h2>${t.fresh}</h2>${latest}</section><section><h2>${t.byCountry}</h2><p class="note">${t.noteOne}</p>${list}</section></div>`
   return layout({ lang, path: '', title: `${t.index} | MESAFE`, desc: t.indexDesc, siteUrl, body, hero, alarm: alarmBar(t, strikes, { lang, now: at }), summary: rows && now ? indexText({ lang, rows, now, siteUrl }) : '', fabs: { botName, way: 'watch' }, jsonLd: websiteLd({ lang, siteUrl, desc: t.indexDesc }) })
 }

@@ -73,6 +73,19 @@ test('보낸 적이 없는 사람에게는 지난번 글 링크를 보여 주지
     assert.equal(run({}).hidden, true); assert.equal(run({ mesafeTell: 'abcdefghij0123456789' }).href, '/ko/tell/abcdefghij0123456789')
   } finally { f.close() }
 })
+test('제보 화면은 커피 원과 함께 텔레그램 원도 떠 있고, 봇 이름은 요청할 때 읽는다', async () => {
+  let name = ''
+  const f = await open({ getBotName: () => name })
+  try {
+    const off = await (await f.get('/ko/tell')).text()
+    assert.match(off, /<a class="fab fab-coffee"/); assert.doesNotMatch(off, /fab fab-tg/)
+    name = 'mesafe_bot'
+    const on = await (await f.get('/en/tell')).text()
+    assert.match(on, /<a class="fab fab-tg" data-ev="open_telegram" href="https:\/\/t\.me\/mesafe_bot" rel="noopener" aria-label="Subscribe on Telegram"/)
+    assert.match(on, /<a class="fab fab-coffee"/)
+    assert.equal((on.match(/data-ev="open_telegram"/g) || []).length, 1)
+  } finally { f.close() }
+})
 const tick = (ms = 20) => new Promise(r => setTimeout(r, ms))
 test('TELL_NTFY_URL 이 없거나 비어 있으면 ntfy 로 아무것도 보내지 않는다', async () => {
   const before = [process.env.TELL_NTFY_URL, process.env.TELL_NTFY_TOKEN], calls = []
