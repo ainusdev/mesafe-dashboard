@@ -2,6 +2,7 @@ const axios = require('axios')
 const fs    = require('fs')
 const path  = require('path')
 const { log } = require('./logger')
+const { readBoards, judge, toCsv, fromCsv } = require('./airportStatus')
 
 const CACHE_FILE = path.join(__dirname, '../cache/airspace_status.csv')
 
@@ -61,12 +62,7 @@ function loadCivilianAirports() {
 
 function saveAirspaceCache(statuses) {
   try {
-    const lines = ['icao,status,note']
-    for (const [icao, st] of Object.entries(statuses)) {
-      const note = (st.note || '').replace(/"/g, "'")
-      lines.push(`${icao},${st.status},"${note}"`)
-    }
-    fs.writeFileSync(CACHE_FILE, lines.join('\n'), 'utf8')
+    fs.writeFileSync(CACHE_FILE, toCsv(statuses), 'utf8')
   } catch (err) {
     log('Airspace', `Cache save error: ${err.message}`, 'warn')
   }
@@ -75,17 +71,8 @@ function saveAirspaceCache(statuses) {
 function loadAirspaceCache() {
   try {
     if (!fs.existsSync(CACHE_FILE)) return null
-    const lines = fs.readFileSync(CACHE_FILE, 'utf8').trim().split('\n')
-    if (lines.length < 2) return null
-    const statuses = {}
-    for (let i = 1; i < lines.length; i++) {
-      const m = lines[i].match(/^([^,]+),([^,]+),(.*)$/)
-      if (!m) continue
-      const icao = m[1]
-      const status = m[2]
-      const note = m[3].replace(/^"|"$/g, '').replace(/'/g, "'")
-      statuses[icao] = { status, note }
-    }
+    const statuses = fromCsv(fs.readFileSync(CACHE_FILE, 'utf8'))
+    if (Object.keys(statuses).length === 0) return null
     log('Airspace', `Loaded ${Object.keys(statuses).length} entries from cache`)
     return statuses
   } catch {
@@ -103,17 +90,7 @@ async function scrapeAirportFlights(faCode) {
     headers: { 'User-Agent': UA },
     timeout: 15000,
   })
-  const html = res.data
-  const arrSection = html.match(/id="arrivals-board"([\s\S]*?)(?=id="enroute-board"|id="scheduled-board"|id="departures-board")/i)
-  const enrSection = html.match(/id="enroute-board"([\s\S]*?)(?=id="scheduled-board"|id="departures-board")/i)
-  const schSection = html.match(/id="scheduled-board"([\s\S]*?)(?=id="departures-board"|<\/div>\s*<script)/i)
-  const depSection = html.match(/id="departures-board"([\s\S]*?)(?=<\/div>\s*<script)/i)
-
-  const arrivals   = arrSection ? (arrSection[0].match(/id="Row_/g) || []).length : 0
-  const enroute    = enrSection ? (enrSection[0].match(/id="Row_/g) || []).length : 0
-  const scheduled  = schSection ? (schSection[0].match(/id="Row_/g) || []).length : 0
-  const departures = depSection ? (depSection[0].match(/id="Row_/g) || []).length : 0
-  return { arrivals, enroute, scheduled, departures }
+  return readBoards(String(res.data))
 }
 
 // Run FlightAware scrapes with concurrency limit
@@ -155,13 +132,13 @@ async function fetchAirspaceStatus() {
 
   const statuses = {}
   for (const icao of allIcao) {
-    statuses[icao] = { status: 'OPEN', note: '' }
+    statuses[icao] = judge(null, Date.now())
   }
 
   // ── FlightAware activity check (civilian airports only) ──
   const civilianAirports = loadCivilianAirports()
   for (const ap of civilianAirports) {
-    if (!statuses[ap.key]) statuses[ap.key] = { status: 'OPEN', note: '' }
+    if (!statuses[ap.key]) statuses[ap.key] = judge(null, Date.now())
   }
   log('Airspace', `FlightAware: checking ${civilianAirports.length} civilian airports (concurrency 5)`)
 
@@ -170,20 +147,8 @@ async function fetchAirspaceStatus() {
 
   for (const ap of civilianAirports) {
     const counts = faResults[ap.key]
-    if (!counts) continue // 404 or error — keep OPEN
-    faSuccess++
-    const hasArrDep = counts.arrivals > 0 || counts.departures > 0
-    const hasPending = counts.enroute > 0 || counts.scheduled > 0
-    const total = counts.arrivals + counts.departures + counts.enroute + counts.scheduled
-
-    if (total === 0) {
-      statuses[ap.key] = { status: 'CLOSED', note: 'No flights detected (FA)' }
-    } else if (!hasArrDep && hasPending) {
-      // No actual arrivals/departures, only enroute/scheduled → restricted
-      statuses[ap.key] = { status: 'RESTRICTED', note: `Pending only: ${counts.enroute} enr, ${counts.scheduled} sched` }
-    } else if (hasArrDep) {
-      statuses[ap.key].note = `${counts.arrivals} arr, ${counts.departures} dep, ${counts.enroute} enr, ${counts.scheduled} sched`
-    }
+    if (counts) faSuccess++
+    statuses[ap.key] = judge(counts, Date.now())
   }
 
   cachedStatus = statuses
@@ -191,10 +156,8 @@ async function fetchAirspaceStatus() {
   // Save to CSV cache
   saveAirspaceCache(statuses)
 
-  const closed     = Object.values(statuses).filter(s => s.status === 'CLOSED').length
-  const restricted = Object.values(statuses).filter(s => s.status === 'RESTRICTED').length
-  const open       = Object.keys(statuses).length - closed - restricted
-  log('Airspace', `${Object.keys(statuses).length} airports | FA:${faSuccess}/${civilianAirports.length} | ${closed} CLOSED, ${restricted} RESTRICTED, ${open} OPEN`)
+  const count = name => Object.values(statuses).filter(s => s.status === name).length
+  log('Airspace', `${Object.keys(statuses).length} airports | FA:${faSuccess}/${civilianAirports.length} | ${['OPEN', 'RESTRICTED', 'CLOSED', 'UNKNOWN'].map(n => `${count(n)} ${n}`).join(', ')}`)
 
   return cachedStatus
 }

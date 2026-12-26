@@ -9,6 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 npm run dev        # Dev server at http://localhost:5173
 npm run build      # Production build → dist/
 npm run preview    # Preview production build
+npm test           # Status rules (node --test)
 ```
 
 ### Backend

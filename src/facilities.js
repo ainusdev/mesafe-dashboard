@@ -77,43 +77,43 @@ export const REGION_COUNTRY = {
 
 export const AIRPORT_STATUS = {
   // UAE
-  OMDB: { status: 'OPEN', note: '' },  // Dubai DXB
-  OMAA: { status: 'OPEN', note: '' },  // Abu Dhabi AUH
-  OMSJ: { status: 'OPEN', note: '' },  // Sharjah SHJ
+  OMDB: { status: 'UNKNOWN' },  // Dubai DXB
+  OMAA: { status: 'UNKNOWN' },  // Abu Dhabi AUH
+  OMSJ: { status: 'UNKNOWN' },  // Sharjah SHJ
   // Saudi
-  OEJN: { status: 'OPEN', note: '' },  // Jeddah JED
-  OERK: { status: 'OPEN', note: '' },  // Riyadh RUH
-  OEDF: { status: 'OPEN', note: '' },  // Dammam DMM
-  OEAH: { status: 'OPEN', note: '' },  // Al-Ahsa HOF
+  OEJN: { status: 'UNKNOWN' },  // Jeddah JED
+  OERK: { status: 'UNKNOWN' },  // Riyadh RUH
+  OEDF: { status: 'UNKNOWN' },  // Dammam DMM
+  OEAH: { status: 'UNKNOWN' },  // Al-Ahsa HOF
   // Kuwait
-  OKBK: { status: 'OPEN', note: '' },  // Kuwait KWI
+  OKBK: { status: 'UNKNOWN' },  // Kuwait KWI
   // Qatar
-  OTHH: { status: 'OPEN', note: '' },  // Doha DOH
+  OTHH: { status: 'UNKNOWN' },  // Doha DOH
   // Bahrain
-  OBBI: { status: 'OPEN', note: '' },  // Bahrain BAH
+  OBBI: { status: 'UNKNOWN' },  // Bahrain BAH
   // Oman
-  OOMS: { status: 'OPEN', note: '' },  // Muscat MCT
+  OOMS: { status: 'UNKNOWN' },  // Muscat MCT
   // Iraq
-  ORBI: { status: 'OPEN', note: '' },  // Baghdad BGW
-  ORER: { status: 'OPEN', note: '' },  // Erbil EBL
+  ORBI: { status: 'UNKNOWN' },  // Baghdad BGW
+  ORER: { status: 'UNKNOWN' },  // Erbil EBL
   // Iran
-  OIIE: { status: 'OPEN', note: '' },  // Tehran IKA
-  OIII: { status: 'OPEN', note: '' },  // Tehran Mehrabad THR
+  OIIE: { status: 'UNKNOWN' },  // Tehran IKA
+  OIII: { status: 'UNKNOWN' },  // Tehran Mehrabad THR
   // Jordan
-  OJAI: { status: 'OPEN', note: '' },  // Amman AMM
+  OJAI: { status: 'UNKNOWN' },  // Amman AMM
   // Lebanon
-  OLBA: { status: 'OPEN', note: '' },  // Beirut BEY
+  OLBA: { status: 'UNKNOWN' },  // Beirut BEY
   // Israel
-  LLBG: { status: 'OPEN', note: '' },  // Tel Aviv TLV
+  LLBG: { status: 'UNKNOWN' },  // Tel Aviv TLV
   // Turkey
-  LTFM: { status: 'OPEN', note: '' },  // Istanbul IST
-  LTAC: { status: 'OPEN', note: '' },  // Ankara ESB
+  LTFM: { status: 'UNKNOWN' },  // Istanbul IST
+  LTAC: { status: 'UNKNOWN' },  // Ankara ESB
   // Yemen
-  OYAA: { status: 'OPEN', note: '' },  // Aden ADE
-  OYSN: { status: 'OPEN', note: '' },  // Sanaa SAH
-  OYSY: { status: 'OPEN', note: '' },  // Sayun GXF
-  OYRN: { status: 'OPEN', note: '' },  // Riyan/Mukalla RIY
-  OYMK: { status: 'OPEN', note: '' },  // Mocha
+  OYAA: { status: 'UNKNOWN' },  // Aden ADE
+  OYSN: { status: 'UNKNOWN' },  // Sanaa SAH
+  OYSY: { status: 'UNKNOWN' },  // Sayun GXF
+  OYRN: { status: 'UNKNOWN' },  // Riyan/Mukalla RIY
+  OYMK: { status: 'UNKNOWN' },  // Mocha
 }
 
 // ─── FIR (Flight Information Region) approximate boundaries ─────────────────

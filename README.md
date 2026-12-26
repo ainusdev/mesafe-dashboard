@@ -171,7 +171,7 @@ Base URL: `https://api.mesafe.ainus.dev`
 | `GET /aircraft` | Current aircraft data |
 | `GET /fires` | Current fire hotspot data |
 | `GET /airports` | Middle East airport data |
-| `GET /airspace` | Airport operational status (FlightAware) |
+| `GET /airspace` | Airport status estimated from FlightAware boards. `UNKNOWN` when it could not be checked; `at` is the check time (ms) |
 
 ### Socket.io Events
 

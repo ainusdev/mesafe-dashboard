@@ -7,6 +7,7 @@ import { MAPBOX_TOKEN, BACKEND_URL, REGIONS, REGION_TZ, REGION_CODE } from './co
 import { formatTZ } from './utils.js'
 import { preloadAllFlags } from './flags.js'
 import { loadMapIcons } from './icons.js'
+import { currentStatus, airportStatusProps } from './airportStatus.js'
 import { generateAircraft, generateFires, tickAircraft, tickFires } from './mock.js'
 import * as topojson from 'topojson-client'
 import countriesTopo from 'world-atlas/countries-50m.json'
@@ -132,7 +133,7 @@ export default function App() {
           properties: {
             id: a.id, name: a.name, iata: a.iata, icao: a.icao,
             type: a.type, municipality: a.municipality, elevation: a.elevation,
-            opStatus: st?.status || 'OPEN', opNote: st?.note || '',
+            ...airportStatusProps(st),
           },
         }
       }),
@@ -145,7 +146,7 @@ export default function App() {
       if (!intlIcaos.has(icao)) continue  // skip non-INTL airports
       if (!firCounts[fir]) firCounts[fir] = { total: 0, closed: 0, restricted: 0 }
       firCounts[fir].total++
-      const st = asRef[icao]?.status
+      const st = currentStatus(asRef[icao])
       if (st === 'CLOSED') firCounts[fir].closed++
       else if (st === 'RESTRICTED') firCounts[fir].restricted++
     }
@@ -359,7 +360,7 @@ export default function App() {
             ['!', ['has', 'iata']], '#6b7280',                   // no IATA → gray
             ['==', ['get', 'iata'], ''], '#6b7280',              // empty IATA → gray
             ['match', ['get', 'opStatus'],
-              'OPEN', '#4ade80', 'CLOSED', '#ef4444', 'RESTRICTED', '#fbbf24', '#60a5fa']],
+              'OPEN', '#4ade80', 'CLOSED', '#ef4444', 'RESTRICTED', '#fbbf24', '#6b7280']],
           'circle-opacity': 0.9,
           'circle-stroke-width': 1,
           'circle-stroke-color': 'rgba(0,0,0,0.6)',
@@ -682,7 +683,16 @@ export default function App() {
       }
     })
 
+    // 서버 소식이 끊겨도 오래된 '운항 중'이 남지 않게 1분마다 다시 판정한다
+    const statusTimer = setInterval(() => {
+      const map = mapInstanceRef.current
+      if (map && mapStyleReadyRef.current && airportDataRef.current.length > 0) {
+        applyAirports(airportDataRef.current, map)
+      }
+    }, 60_000)
+
     return () => {
+      clearInterval(statusTimer)
       cancelAnimationFrame(animFrameRef.current)
       socket.disconnect()
     }

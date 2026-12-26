@@ -1,3 +1,4 @@
+import { STATUS_VIEW } from './airportStatus.js'
 export function buildAircraftPopupHTML(props) {
   const status  = props.militaryStatus || (props.military ? 'military' : 'civilian')
   const acColor = status === 'military' ? '#ef4444' : status === 'suspected' ? '#f59e0b' : '#4ade80'
@@ -130,9 +131,9 @@ export function buildFireClusterPopupHTML(clickedProps, allProps) {
 export function buildAirportPopupHTML(props) {
   const typeColor = { large_airport: '#60a5fa', medium_airport: '#94a3b8', small_airport: '#475569' }[props.type] || '#4ade80'
   const typeLabel = { large_airport: 'LARGE', medium_airport: 'MEDIUM', small_airport: 'SMALL' }[props.type] || props.type
-  const status = props.opStatus || 'OPEN'
-  const statusColor = { OPEN: '#4ade80', CLOSED: '#ef4444', RESTRICTED: '#fbbf24' }[status] || '#60a5fa'
-  const statusNote = props.opNote ? `<div style="color:#9ca3af;font-size:10px;margin-top:2px">${props.opNote}</div>` : ''
+  const known = props.opStatus !== 'UNKNOWN' && props.opAt
+  const { label: status, color: statusColor } = STATUS_VIEW[props.opStatus] || STATUS_VIEW.UNKNOWN
+  const statusNote = known ? `<div style="color:#9ca3af;font-size:10px;margin-top:2px">${props.opNote}<br>FlightAware · ${Math.max(0, Math.round((Date.now() - props.opAt) / 60000))}분 전 확인</div>` : ''
   return `
     <div style="font-family:'Courier New',monospace;font-size:11px;line-height:1.7;color:#4ade80">
       <div style="color:${typeColor};font-size:13px;font-weight:bold;margin-bottom:6px;
