@@ -13,7 +13,8 @@ function makeAds({ client = '', slot = '', on = [] }) {
   }
 }
 const ADS = makeAds(require('../data/ads.json'))
-const CUP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h12v6a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5zM17 10.5h1.5a2.5 2.5 0 0 1 0 5H17M8.5 3v3M13.5 3v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+// Buy Me a Coffee 컵(뚜껑·테두리·잔)을 그대로 본떠 그린다
+const CUP = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="4.4" rx="4.5" ry="2.1"/><rect x="5.1" y="6.5" width="13.8" height="3.5" rx="1.75"/><path d="M6.9 10h10.2l-.8 8.3a2.3 2.3 0 0 1-2.3 2.2h-3.7a2.3 2.3 0 0 1-2.3-2.2z"/></svg>'
 const tip = lang => `<a class="tip" data-ev="donate" href="${SITE.coffeeUrl}" rel="noopener">${CUP}${T[lang].coffee}</a>`
 const mountAds = app => app.get('/ads.txt', (_req, res) => (ADS.txt ? res.type('text/plain').send(ADS.txt) : res.status(404).end()))
-module.exports = { ADS, makeAds, tip, mountAds }
+module.exports = { ADS, makeAds, tip, CUP, mountAds }

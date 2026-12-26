@@ -10,18 +10,38 @@
     <meta name="robots" content="index, follow" />
     <meta name="theme-color" content="#12305a" />
 
+    <!-- JSON-LD Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      "name": "지금 뜬 비행기 | MESAFE",
+      "url": "https://mesafe.ainus.dev/map",
+      "description": "Aircraft in the air over the Middle East on a satellite map, with the time each position was received.",
+      "inLanguage": "ko",
+      "image": "https://mesafe.ainus.dev/og-image.jpg",
+      "isPartOf": { "@type": "WebSite", "name": "MESAFE", "url": "https://mesafe.ainus.dev/ko" }
+    }
+    </script>
+
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="MESAFE" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:locale:alternate" content="en_US" />
     <meta property="og:title" content="지금 뜬 비행기 | MESAFE" />
     <meta property="og:description" content="Aircraft in the air over the Middle East on a satellite map, with the time each position was received. 중동 하늘에 지금 떠 있는 비행기를 위성 지도에서 봅니다." />
     <meta property="og:url" content="https://mesafe.ainus.dev/map" />
-    <meta property="og:image" content="https://mesafe.ainus.dev/og-image.png" />
+    <meta property="og:image" content="https://mesafe.ainus.dev/og-image.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="지금 뜬 비행기 | MESAFE" />
     <meta name="twitter:description" content="Aircraft in the air over the Middle East on a satellite map, with the time each position was received. 중동 하늘에 지금 떠 있는 비행기를 위성 지도에서 봅니다." />
-    <meta name="twitter:image" content="https://mesafe.ainus.dev/og-image.png" />
+    <meta name="twitter:image" content="https://mesafe.ainus.dev/og-image.jpg" />
 
     <!-- Firebase Analytics -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-671RH29K1V"></script>
@@ -52,7 +72,10 @@
       <p class="keys"><span><i class="war">✈️</i><span id="key-military"></span></span></p>
       <p id="note" class="soft"></p><p class="links"><a id="back" href="/ko"></a><a id="help" href="tel:+82-2-3210-0404"></a></p>
     </div></section>
-    <a class="tip" data-ev="donate" href="https://buymeacoffee.com/ainus" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h12v6a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5zM17 10.5h1.5a2.5 2.5 0 0 1 0 5H17M8.5 3v3M13.5 3v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="tip">커피 한 잔 보내기</span></a>
+    <div class="fabs">
+      <a class="fab fab-way" id="fab-way" data-ev="open_ways" href="/ko/ways" aria-label="갈 수 있는 길 찾기" title="갈 수 있는 길 찾기"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 8.5-2 4.5-4.5 2 2-4.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></a>
+      <a class="fab fab-coffee" id="fab-coffee" data-ev="donate" href="https://buymeacoffee.com/ainus" rel="noopener" aria-label="커피 한 잔 보내기" title="커피 한 잔 보내기"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="4.4" rx="4.5" ry="2.1"/><rect x="5.1" y="6.5" width="13.8" height="3.5" rx="1.75"/><path d="M6.9 10h10.2l-.8 8.3a2.3 2.3 0 0 1-2.3 2.2h-3.7a2.3 2.3 0 0 1-2.3-2.2z"/></svg></a>
+    </div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

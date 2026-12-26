@@ -80,10 +80,58 @@ test('단체방에 붙일 요약에는 실제 숫자와 주소가 있고 루머 
   const dark = summaryText({ country: SA, lang: 'ko', state: { fires: [], firesCheckedAt: null, osint: { ...OS, officialAt: null, reportsAt: null } }, now: NOW, siteUrl: SITE })
   assert.match(dark, /확인 안 됨/); assert.doesNotMatch(dark, /0건|Port/)
 })
-test('나눈 링크의 미리보기에 실제 숫자가 나오고, 모르면 숫자를 쓰지 않는다', () => {
+test('나눈 링크의 미리보기 제목에는 숫자를 넣지 않고, 요약에만 실제 숫자를 둔다', () => {
   const html = page({ lang: 'ko', osint: OS })
-  assert.match(html, /og:title" content="사우디아라비아: 언론 보도 1건, 루머 1건/); assert.match(html, /data-ev="share"/); assert.match(html, /Port &lt;closed&gt;/)
-  assert.doesNotMatch(page({ lang: 'ko', osint: { ...OS, reportsAt: null } }), /og:title" content="[^"]*0건/)
+  assert.match(html, /og:title" content="사우디아라비아 현재 안전 상황·공항 안내 \| MESAFE"/)
+  assert.doesNotMatch(html, /og:title" content="[^"]*건/)
+  assert.match(html, /data-ev="share"/); assert.match(html, /Port &lt;closed&gt;/)
+  assert.match(page({ lang: 'en', osint: OS }), /og:title" content="Saudi Arabia safety status &amp; airport routes \| MESAFE"/)
+})
+test('언어별 미리보기 그림과 로케일, 트위터 카드, 구조화 자료를 넣는다', () => {
+  const en = page(), ko = page({ lang: 'ko', osint: OS })
+  assert.match(en, /og:image" content="https:\/\/mesafe.ainus.dev\/og-image.jpg"/); assert.doesNotMatch(en, /og-image-ko/)
+  assert.match(en, /twitter:image" content="https:\/\/mesafe.ainus.dev\/og-image.jpg"/)
+  assert.match(ko, /og:image" content="https:\/\/mesafe.ainus.dev\/og-image-ko.jpg"/)
+  assert.match(ko, /twitter:image" content="https:\/\/mesafe.ainus.dev\/og-image-ko.jpg"/)
+  for (const h of [en, ko]) { assert.match(h, /og:image" content="[^"]+\.jpg"/); assert.match(h, /og:image:type" content="image\/jpeg"/); assert.doesNotMatch(h, /og-image[^"]*\.png/) }
+  assert.match(en, /og:locale" content="en_US"/); assert.match(en, /og:locale:alternate" content="ko_KR"/)
+  assert.match(ko, /og:locale" content="ko_KR"/); assert.match(ko, /og:locale:alternate" content="en_US"/)
+  for (const h of [en, ko]) for (const re of [/twitter:card" content="summary_large_image"/, /twitter:title" content=/, /twitter:description" content=/]) assert.match(h, re)
+  const ldOf = h => JSON.parse(h.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])
+  const graph = ldOf(ko)['@graph']
+  assert.ok(graph.some(n => n['@type'] === 'BreadcrumbList'))
+  assert.ok(graph.some(n => n['@type'] === 'Place' && n.name === '사우디아라비아' && n.address.addressCountry === 'SA'))
+  assert.equal(graph.find(n => n['@type'] === 'WebPage').inLanguage, 'ko')
+  assert.equal(graph.find(n => n['@type'] === 'WebPage').image, `${SITE}/og-image-ko.jpg`)
+  assert.equal(ldOf(en)['@graph'].find(n => n['@type'] === 'WebPage').image, `${SITE}/og-image.jpg`)
+  const home = ldOf(renderIndex({ lang: 'en', siteUrl: SITE }))
+  assert.equal(home['@type'], 'WebSite'); assert.equal(home.inLanguage, 'en'); assert.equal(home.url, `${SITE}/en`); assert.equal(home.name, 'MESAFE'); assert.equal(home.image, `${SITE}/og-image.jpg`)
+  assert.equal(ldOf(renderIndex({ lang: 'ko', siteUrl: SITE })).image, `${SITE}/og-image-ko.jpg`)
+})
+test('미리보기 그림은 1200×630 에 100KB 아래인 JPEG 파일이고, 지도 쪽 머리말도 같은 그림을 가리킨다', () => {
+  const sizeOf = b => { for (let i = 2; i < b.length;) { const m = b[i + 1], len = b.readUInt16BE(i + 2); if (m === 0xc0 || m === 0xc2) return { w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5), progressive: m === 0xc2 }; i += 2 + len } }
+  for (const f of ['og-image.jpg', 'og-image-ko.jpg']) {
+    const b = fs.readFileSync(new URL(`../public/${f}`, import.meta.url))
+    assert.equal(b[0], 0xff); assert.equal(b[1], 0xd8)
+    assert.ok(b.length < 100 * 1024, `${f}: ${b.length}B`)
+    const s = sizeOf(b); assert.equal(s.w, 1200); assert.equal(s.h, 630); assert.ok(s.progressive, f)
+  }
+  const s = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+  assert.match(s, /og:image" content="https:\/\/mesafe\.ainus\.dev\/og-image\.jpg"/)
+  assert.match(s, /twitter:image" content="https:\/\/mesafe\.ainus\.dev\/og-image\.jpg"/)
+  assert.match(s, /og:image:type" content="image\/jpeg"/)
+  assert.match(s, /"image": "https:\/\/mesafe\.ainus\.dev\/og-image\.jpg"/)
+  assert.doesNotMatch(s, /og-image[^"]*\.png/)
+})
+test('사이트맵은 두 언어 주소에 hreflang 짝과 마지막 수정일을 담는다', () => {
+  const map = sitemap(SITE, '2026-12-26')
+  assert.ok(map.includes('xmlns:xhtml="http://www.w3.org/1999/xhtml"'))
+  assert.ok(map.includes('<lastmod>2026-12-26</lastmod>'))
+  for (const l of ['en', 'ko']) assert.ok(map.includes(`<xhtml:link rel="alternate" hreflang="${l}" href="${SITE}/${l}/saudi-arabia"/>`), l)
+  assert.ok(map.includes(`<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}/en/saudi-arabia"/>`))
+  for (const l of ['en', 'ko']) assert.ok(map.includes(`<loc>${SITE}/${l}</loc><lastmod>`), l)
+  assert.ok(map.includes(`<loc>${SITE}/ko/ways</loc><lastmod>`)); assert.ok(map.includes(`<loc>${SITE}/en/board</loc><lastmod>`))
+  assert.doesNotMatch(map, /undefined/)
 })
 test('글 페이지에 집계, 후원, 소개, 개인정보 안내가 있다', () => {
   const html = page({ osint: OS })
@@ -132,7 +180,8 @@ test('나라 화면에서 루머는 접혀 있고 루머라고 적혀 있다', (
 test('공격 보도 위치를 목록으로도 적고, 못 찾은 것을 없었다고 하지 않는다', () => {
   const base = { lang: 'ko', siteUrl: SITE, rows: {}, now: NOW, news: [] }, hit = (name, kind) => ({ name, kind, coords: [36.3, 33.5], title: 'Blast <x>', url: 'https://a.net/1', source: 'a.net', at: NOW - H, count: 1 })
   const html = renderIndex({ ...base, strikes: [hit('Damascus', 'land'), hit('Dubai', 'sea'), hit('Riyadh', 'stopped')] })
-  for (const w of ['공격이 보도된 곳', '다마스쿠스', '두바이 앞바다', '리야드, 요격', '정확한 위치는 알 수 없고', '직접 확인한 내용도 아닙니다']) assert.ok(html.includes(w), w)
+  for (const w of ['공격이 보도된 곳', '다마스쿠스', '두바이 앞바다', '리야드, 요격', '언론 보도에 나온 도시 기준 · 위치 미검증']) assert.ok(html.includes(w), w)
+  assert.ok(renderIndex({ ...base, lang: 'en', strikes: [hit('Damascus', 'land')] }).includes('City named in news reports · location unverified'))
   assert.ok(html.indexOf('공격이 보도된 곳') < html.indexOf('새로 들어온 보도')); assert.doesNotMatch(html, /<x>/)
   assert.match(html, /흰 원/); assert.doesNotMatch(renderIndex({ ...base, strikes: [hit('Damascus', 'land')] }), /흰 원/); assert.doesNotMatch(html, /별은/)
   assert.match(renderIndex({ ...base, strikes: [] }), /공격이 없었다는 뜻은 아닙니다/); assert.match(renderIndex({ ...base, news: null, strikes: null }), /공격 보도: 확인 안 됨/)
@@ -176,8 +225,34 @@ test('흐르는 띠는 누구나 멈출 수 있고, 영사콜센터 전화는 �
   assert.match(html, /<input type="checkbox" id="hold" aria-label="흐름 멈추기">/); assert.match(html, /#hold:checked[^{]*\{[^}]*animation-play-state:paused/); assert.match(html, /class="call" href="tel:/)
 })
 
-test('바깥 링크 표시는 사파리에서 상자로 보이던 마스크를 쓰지 않는다', () => { const css = readFileSync(new URL('../server/lib/page.css', import.meta.url), 'utf8'); assert.doesNotMatch(css, /mask:/); assert.equal((css.match(/--out:url/g) || []).length, 4, '밝은 화면, 어두운 화면, 사진 위, 노란 커피 버튼') })
+test('바깥 링크 표시는 사파리에서 상자로 보이던 마스크를 쓰지 않는다', () => { const css = readFileSync(new URL('../server/lib/page.css', import.meta.url), 'utf8'); assert.doesNotMatch(css, /mask:/); assert.equal((css.match(/--out:url/g) || []).length, 3, '밝은 화면, 어두운 화면, 사진 위') })
 test('흐르는 띠에도 어느 언론인지 적고, 시각이 무엇인지 밝힌다', () => {
   const hit = { name: 'Riyadh', kind: 'land', coords: [46.7, 24.7], title: 'x', url: 'https://a.net/1', source: 'arabnews.com', at: NOW - 60_000 }, html = renderIndex({ lang: 'ko', siteUrl: SITE, now: NOW, rows: {}, news: [], strikes: [hit] })
   assert.match(html.match(/<div class="alarm">[\s\S]*?<\/div>/)[0], /1분 전, arabnews\.com/); assert.match(html, /시각은 기사가 뉴스 자료에 들어온 때/)
+})
+
+test('휴대폰에서는 길 찾기 버튼이 한 줄을 다 쓰고, 위쪽 버튼이 화면 밖으로 나가야 원형 버튼이 나타난다', () => {
+  const ko = renderIndex({ lang: 'ko', siteUrl: SITE, botName: 'mesafe_bot', rows: {}, now: NOW, news: [], strikes: [] })
+  const en = renderIndex({ lang: 'en', siteUrl: SITE, botName: 'mesafe_bot', rows: {}, now: NOW, news: [], strikes: [] })
+  const css = ko.match(/<style>([\s\S]*?)<\/style>/)[1]
+  assert.match(css, /@media\(max-width:640px\)\{\.go \.main\{width:100%/)
+  assert.match(css, /\.fabs\{position:fixed;right:16px;bottom:calc\(16px \+ env\(safe-area-inset-bottom\)\);z-index:40;display:flex;flex-direction:column;align-items:flex-end;gap:10px\}/)
+  assert.match(css, /\.fab\{[^}]*width:48px;height:48px;border-radius:50%/)
+  assert.match(css, /\.fab-way:not\(\.on\),\.fab-tg:not\(\.on\)\{[^}]*opacity:0[^}]*visibility:hidden/) // 위쪽 버튼이 보이는 동안에는 두 원이 숨어 있다
+  assert.match(css, /\.fab-tg\{background:#26a5e4;color:#fff\}/); assert.match(css, /\.fab-coffee\{background:#ffdd00;color:#14213a\}/)
+  assert.match(css, /\.fab::after\{content:none!important\}/)
+  const order = ['fab-way', 'fab-tg', 'fab-coffee'].map(c => ko.indexOf(`class="fab ${c}`)); assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2])
+  for (const [h, lang, way, tg, coffee] of [[ko, 'ko', '갈 수 있는 길 찾기', '텔레그램 알림 구독', '커피 한 잔 보내기'], [en, 'en', 'Find a way out', 'Subscribe on Telegram', 'Buy me a coffee']]) {
+    assert.match(h, new RegExp(`<a class="fab fab-way" data-ev="open_ways" href="/${lang}/ways" aria-label="${way}" title="${way}"`))
+    assert.match(h, new RegExp(`<a class="fab fab-tg" data-ev="open_telegram" href="https://t\\.me/mesafe_bot" rel="noopener" aria-label="${tg}" title="${tg}"`))
+    assert.match(h, new RegExp(`<a class="fab fab-coffee" data-ev="donate" href="https://buymeacoffee\\.com/ainus" rel="noopener" aria-label="${coffee}" title="${coffee}"`))
+  }
+  assert.match(ko, /w\('\.go \.main','\.fab-way'\);w\('\.go a\[data-ev="open_telegram"\]','\.fab-tg'\)/); assert.match(ko, /classList\.toggle\('on',!c\[0\]\.isIntersecting\)\)\.observe\(b\)/)
+  const c = page({ botName: 'mesafe_bot' })
+  assert.match(c, /<a class="fab fab-way" data-ev="open_ways" href="\/en\/ways\?from=SA"/); assert.match(c, /<a class="fab fab-tg" data-ev="open_telegram" href="https:\/\/t\.me\/mesafe_bot\?start=SA"/)
+  assert.doesNotMatch(renderIndex({ lang: 'ko', siteUrl: SITE, rows: {}, now: NOW, news: [], strikes: [] }), /<a class="fab fab-tg"/)
+  const info = renderInfo({ lang: 'ko', key: 'about', siteUrl: SITE, botName: 'mesafe_bot' })
+  assert.match(info, /<a class="fab fab-way on"/); assert.match(info, /<a class="fab fab-tg on"/)
+  const { renderWays } = createRequire(import.meta.url)('../server/lib/routes.js'), ways = renderWays({ lang: 'ko', siteUrl: SITE, legs: [], checkedAt: NOW, now: NOW, botName: 'mesafe_bot' })
+  assert.doesNotMatch(ways, /<a class="fab fab-way"/); assert.match(ways, /<a class="fab fab-tg on"/); assert.match(ways, /<a class="fab fab-coffee"/)
 })

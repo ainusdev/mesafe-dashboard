@@ -1,7 +1,7 @@
 // 검색으로 들어오는 사람을 위한 나라별 글 페이지. 자료를 받아 HTML 을 돌려주는 순수 함수와 경로 연결만 둔다.
 const COUNTRIES = require('../data/countries.json')
 const SITE = require('../data/site.json')
-const { ADS, tip } = require('./ads')
+const { ADS, CUP } = require('./ads')
 const ZONES = require('../data/timezones.json')
 const INFO = require('./info')
 const fs = require('fs')
@@ -17,6 +17,8 @@ const CSS = fs.readFileSync(path.join(__dirname, 'page.css'), 'utf8')
 const HOUR = 3600_000
 const FRESH_MS = 3 * HOUR
 const LANGS = ['en', 'ko']
+const LOCALE = { en: 'en_US', ko: 'ko_KR' }
+const OG_IMAGE = { en: '/og-image.jpg', ko: '/og-image-ko.jpg' }
 const T = {
   en: {
     title: n => `${n} live safety map: satellite heat spots and airports | MESAFE`,
@@ -30,12 +32,12 @@ const T = {
     list: 'Strongest heat spots', time: 'Detected (UTC)', power: 'Power (MW)', place: 'Nearest airport', near: (d, a) => `${d} km from ${a}`, none: '-',
     airports: 'Airports', airportNote: h => `From the last ${h} hours. An airport with no confirmed flight is not necessarily closed. Check with your airline before you travel.`, portSeen: (m, n) => `A flight left ${m < 60 ? `${Math.max(1, m)} min` : `${Math.round(m / 60)} h`} ago, ${n} ${n === 1 ? 'destination' : 'destinations'}`, portNone: 'No departing flight confirmed', portStale: 'Not confirmed. We have not received flight data recently.',
     official: 'Official travel advice', links: [['US Department of State', 'https://travel.state.gov/'], ['UK foreign travel advice', 'https://www.gov.uk/foreign-travel-advice']],
-    board: 'Status board for big screens', map: 'Aircraft map', ways: 'Find a way out', all: 'All countries', index: 'Middle East safety by country', indexDesc: 'Satellite heat spots, airports and official travel advice for 14 Middle East countries.', tg: 'Telegram alerts', coffee: 'Buy me a coffee', support: 'This site is free. Its maker pays for the server and the domain. If it helped you, you can chip in.',
+    board: 'Status board for big screens', map: 'Aircraft map', ways: 'Find a way out', all: 'All countries', index: 'Middle East safety by country', indexDesc: 'Satellite heat spots, airports and official travel advice for 14 Middle East countries.', tg: 'Telegram alerts', tgSub: 'Subscribe on Telegram', coffee: 'Buy me a coffee', support: 'This site is free. Its maker pays for the server and the domain. If it helped you, you can chip in.',
     share: 'Share', copied: 'Copied', about: 'About', privacy: 'Privacy', contact: 'Report a mistake', source: 'Source code',
-    stamp: d => `${d.toISOString().slice(5, 10).replace('-', '/')} ${d.toISOString().slice(11, 13)}:00 UTC`, live: (n, a, b, s) => `${n}: ${a} news reports, ${b} rumors (${s})`,
+    stamp: d => `${d.toISOString().slice(5, 10).replace('-', '/')} ${d.toISOString().slice(11, 13)}:00 UTC`, ogCountry: n => `${n} safety status & airport routes | MESAFE`,
     counts: (a, b, c) => `Last 24 hours: ${a} news reports, ${b} rumors (unconfirmed), ${c} heat spots`, other: '한국어',
     cols: ['Country', 'US advice', 'News reports', 'Rumors', 'Heat spots'], unk: 'not confirmed', noteOne: 'The level is from the US State Department. Your own government may advise differently.',
-    alarm: 'Attacks reported', hold: 'Pause', hitsH: 'Where attacks were reported', hitsNote: 'Red circles are cities that news outlets named in attack reports in the last 24 hours. We do not know the exact spot, and we have not checked the reports ourselves. Times show when the article entered the news feed.', hitsStopped: 'A white circle means the attack was reported as intercepted.', hitsNone: 'We found no news headline in the last 24 hours that names an attacked city. That does not mean there were no attacks.', hitsUnknown: 'Attack reports: not confirmed. The news feed has not answered recently.',
+    alarm: 'Attacks reported', hold: 'Pause', hitsH: 'Where attacks were reported', hitsNote: 'Red circles are cities that news outlets named in attack reports in the last 24 hours. City named in news reports · location unverified. Times show when the article entered the news feed.', hitsStopped: 'A white circle means the attack was reported as intercepted.', hitsNone: 'We found no news headline in the last 24 hours that names an attacked city. That does not mean there were no attacks.', hitsUnknown: 'Attack reports: not confirmed. The news feed has not answered recently.',
     step: (n, words) => words, fresh: 'Latest reports', freshUnknown: 'Latest reports: not confirmed. The news feed has not answered recently.', freshNone: 'No new reports in the last 24 hours.', byCountry: 'By country', rep: n => `News <b>${n}</b>`, rum: n => `Rumors ${n}`,
   },
   ko: {
@@ -50,12 +52,12 @@ const T = {
     list: '가장 강한 열점', time: '발견 시각 (UTC)', power: '세기 (MW)', place: '가까운 공항', near: (d, a) => `${a}에서 ${d}km`, none: '-',
     airports: '공항', airportNote: h => `최근 ${h}시간 자료입니다. 확인하지 못했다고 공항이 닫힌 것은 아닙니다. 타기 전에 항공사에 확인하세요.`, portSeen: (m, n) => `${m < 60 ? `${Math.max(1, m)}분` : `${Math.round(m / 60)}시간`} 전 비행 확인, 도착지 ${n}곳`, portNone: '뜬 비행기를 확인하지 못했습니다', portStale: '확인 안 됨. 항공 자료를 최근에 받지 못했습니다.',
     official: '공식 안전 정보', links: [['외교부 해외안전여행', 'https://www.0404.go.kr/'], ['영사안전콜센터(24시간) +82-2-3210-0404', 'tel:+82-2-3210-0404']],
-    board: '큰 화면 현황판', map: '비행기 지도', ways: '갈 수 있는 길 찾기', all: '모든 나라', index: '중동 나라별 상황', indexDesc: '중동 14개 나라의 위성 열점, 공항, 공식 안전 정보를 모았습니다.', tg: '텔레그램 알림', coffee: '커피 한 잔 보내기', support: 'MESAFE는 무료입니다. 서버와 도메인 비용은 만든 사람이 냅니다. 도움이 됐다면 커피 한 잔으로 응원해 주세요.',
+    board: '큰 화면 현황판', map: '비행기 지도', ways: '갈 수 있는 길 찾기', all: '모든 나라', index: '중동 나라별 상황', indexDesc: '중동 14개 나라의 위성 열점, 공항, 공식 안전 정보를 모았습니다.', tg: '텔레그램 알림', tgSub: '텔레그램 알림 구독', coffee: '커피 한 잔 보내기', support: 'MESAFE는 무료입니다. 서버와 도메인 비용은 만든 사람이 냅니다. 도움이 됐다면 커피 한 잔으로 응원해 주세요.',
     share: '공유하기', copied: '복사했어요', about: '소개', privacy: '개인정보 안내', contact: '틀린 내용 알리기', source: '소스 코드',
-    stamp: d => { const k = new Date(d.getTime() + 9 * HOUR).toISOString(); return `${k.slice(5, 10).replace('-', '/')} ${k.slice(11, 13)}시 한국시간` }, live: (n, a, b, s) => `${n}: 언론 보도 ${a}건, 루머 ${b}건 (${s})`,
+    stamp: d => { const k = new Date(d.getTime() + 9 * HOUR).toISOString(); return `${k.slice(5, 10).replace('-', '/')} ${k.slice(11, 13)}시 한국시간` }, ogCountry: n => `${n} 현재 안전 상황·공항 안내 | MESAFE`,
     counts: (a, b, c) => `최근 24시간: 언론 보도 ${a}, 루머 ${b}(미확인), 위성 열점 ${c}`, other: 'English',
     cols: ['나라', '미국 정부 안내', '언론 보도', '루머', '열점'], unk: '확인 안 됨', noteOne: '단계는 미국 국무부 기준입니다. 한국 외교부 경보와 다를 수 있습니다.',
-    alarm: '공격 보도', hold: '흐름 멈추기', hitsH: '공격이 보도된 곳', hitsNote: '붉은 원은 최근 24시간 동안 언론이 공격을 보도한 도시입니다. 정확한 위치는 알 수 없고, 저희가 직접 확인한 내용도 아닙니다. 시각은 기사가 뉴스 자료에 들어온 때입니다.', hitsStopped: '흰 원은 막아 냈다고 보도된 곳입니다.', hitsNone: '최근 24시간 뉴스 제목에서 공격받은 도시 이름을 찾지 못했습니다. 공격이 없었다는 뜻은 아닙니다.', hitsUnknown: '공격 보도: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.',
+    alarm: '공격 보도', hold: '흐름 멈추기', hitsH: '공격이 보도된 곳', hitsNote: '붉은 원은 최근 24시간 동안 언론이 공격을 보도한 도시입니다. 언론 보도에 나온 도시 기준 · 위치 미검증. 시각은 기사가 뉴스 자료에 들어온 때입니다.', hitsStopped: '흰 원은 막아 냈다고 보도된 곳입니다.', hitsNone: '최근 24시간 뉴스 제목에서 공격받은 도시 이름을 찾지 못했습니다. 공격이 없었다는 뜻은 아닙니다.', hitsUnknown: '공격 보도: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.',
     step: (n, words) => `${n}단계 ${{ 1: '일반 주의', 2: '주의 강화', 3: '여행 재검토', 4: '여행 금지' }[n] || words}`, fresh: '새로 들어온 보도', freshUnknown: '새 보도: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.', freshNone: '최근 24시간 동안 새 보도가 없습니다.', byCountry: '나라별', rep: n => `보도 <b>${n}</b>`, rum: n => `루머 ${n}`,
   },
 }
@@ -96,10 +98,43 @@ const move=()=>{if(!list)return;list.append(...first);const li=me.value&&list.qu
 try{me.value=localStorage.mesafeMe||''}catch{}if(me.selectedIndex<0)me.value=''
 me.onchange=()=>{try{localStorage.mesafeMe=me.value}catch{}show();move()};show();move();setInterval(show,15000)})</script>`
 
+// 오른쪽 아래에 원형 버튼을 세로로 세운다. 위쪽 길 찾기 버튼과 텔레그램 링크가 화면 밖으로 나가면 그 원이 나타나고, 커피는 늘 있다.
+const FAB_ICON = {
+  way: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 8.5-2 4.5-4.5 2 2-4.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+  tg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9.8 18.6l.3-4.2 7.7-6.9c.3-.3-.1-.5-.5-.2L7.7 13.3l-4.1-1.3c-.9-.3-.9-.9.2-1.3l16-6.2c.7-.3 1.4.2 1.2 1.3l-2.7 12.8c-.2.9-.7 1.1-1.5.7L12.6 16.3l-2 1.9c-.2.2-.4.4-.8.4z"/><circle cx="18.6" cy="5.4" r="2.7" fill="#fff" stroke="#26a5e4" stroke-width="1.6"/></svg>',
+}
+const FAB_WATCH = `<script>{const w=(s,f)=>{const b=document.querySelector(s),e=document.querySelector(f);if(!b||!e)return;window.IntersectionObserver?new IntersectionObserver(c=>e.classList.toggle('on',!c[0].isIntersecting)).observe(b):e.classList.add('on')};w('.go .main','.fab-way');w('.go a[data-ev="open_telegram"]','.fab-tg')}</script>`
+// way·tg: 'watch' 위쪽 버튼이 화면 밖으로 나가면 보임, 'show' 늘 보임, '' 넣지 않음
+function fabStack(lang, t, { botName = '', iso = '', way = 'show', tg = 'show' } = {}) {
+  const a = (cls, ev, href, label, icon, rel = '') => `<a class="fab ${cls}" data-ev="${ev}" href="${esc(href)}"${rel} aria-label="${esc(label)}" title="${esc(label)}">${icon}</a>`
+  const out = []
+  if (way) out.push(a(`fab-way${way === 'show' ? ' on' : ''}`, 'open_ways', `/${lang}/ways${iso ? `?from=${esc(iso)}` : ''}`, t.ways, FAB_ICON.way))
+  if (botName) out.push(a(`fab-tg${tg === 'show' ? ' on' : ''}`, 'open_telegram', `https://t.me/${esc(botName)}${iso ? `?start=${esc(iso)}` : ''}`, t.tgSub, FAB_ICON.tg, ' rel="noopener"'))
+  out.push(a('fab-coffee', 'donate', SITE.coffeeUrl, t.coffee, CUP, ' rel="noopener"'))
+  return `<div class="fabs">${out.join('')}</div>${way === 'watch' || tg === 'watch' ? FAB_WATCH : ''}`
+}
+
+// 검색 엔진에 알려 주는 구조. 없는 것은 지어내지 않는다.
+const websiteLd = ({ lang, siteUrl, desc }) => ({ '@context': 'https://schema.org', '@type': 'WebSite', name: 'MESAFE', url: `${siteUrl}/${lang}`, description: desc, inLanguage: lang, image: `${siteUrl}${OG_IMAGE[lang]}` })
+function countryLd({ country, lang, siteUrl, title, desc }) {
+  const url = `${siteUrl}/${lang}/${country.slug}`, name = country.name[lang]
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'WebPage', url, name: title, description: desc, inLanguage: lang, image: `${siteUrl}${OG_IMAGE[lang]}`, isPartOf: { '@type': 'WebSite', name: 'MESAFE', url: `${siteUrl}/${lang}` } },
+      { '@type': 'BreadcrumbList', itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'MESAFE', item: `${siteUrl}/${lang}` },
+        { '@type': 'ListItem', position: 2, name, item: url },
+      ] },
+      { '@type': 'Place', name, address: { '@type': 'PostalAddress', addressCountry: country.iso } },
+    ],
+  }
+}
+
 // secret: 보낸 사람만 아는 화면. 검색과 방문 집계에 주소를 넘기지 않는다.
 // hero: 지도와 그 위의 제목. 없으면 글만 있는 화면이다. summary: 공유하기를 눌렀을 때 나누는 글
-function layout({ lang, path, title, ogTitle = title, desc, siteUrl, body, hero, summary, secret, alarm = '', kind = '' }) {
-  const t = T[lang], other = LANGS.find(l => l !== lang), url = `${siteUrl}/${lang}${path}`
+function layout({ lang, path, title, ogTitle = title, desc, siteUrl, body, hero, summary, secret, alarm = '', kind = '', fabs = {}, jsonLd }) {
+  const t = T[lang], other = LANGS.find(l => l !== lang), url = `${siteUrl}/${lang}${path}`, ogImage = `${siteUrl}${OG_IMAGE[lang]}`
   const bar = `<div class="bar"><a class="name" href="/${lang}">MESAFE</a>${summary ? `<button data-ev="share" data-done="${t.copied}">${t.share}</button>` : ''}<a href="/${other}${path}" hreflang="${other}">${t.other}</a></div>`
   return `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -107,14 +142,16 @@ function layout({ lang, path, title, ogTitle = title, desc, siteUrl, body, hero,
 ${secret ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${url}">
 ${LANGS.map(l => `<link rel="alternate" hreflang="${l}" href="${siteUrl}/${l}${path}">`).join('\n')}
 <link rel="alternate" hreflang="x-default" href="${siteUrl}/en${path}">
-<meta property="og:type" content="website"><meta property="og:title" content="${esc(ogTitle)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${siteUrl}/og-image.png">`}
+<meta property="og:type" content="website"><meta property="og:site_name" content="MESAFE"><meta property="og:locale" content="${LOCALE[lang]}"><meta property="og:locale:alternate" content="${LOCALE[other]}"><meta property="og:title" content="${esc(ogTitle)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${ogImage}"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(ogTitle)}"><meta name="twitter:description" content="${esc(desc)}"><meta name="twitter:image" content="${ogImage}">`}
+${jsonLd && !secret ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>\n` : ''}
 <style>${CSS}</style>${secret ? '' : ADS.head}</head><body>
 ${alarm}${hero ? `<header class="hero${hero.small ? ' small' : ''}"><div class="over"><div class="top">${bar}<h1>${esc(hero.title)}</h1>${hero.line ? `<div class="line">${hero.line}</div>` : ''}</div></div>${hero.map}</header>` : `<header class="top">${bar}</header>`}
 <main${hero ? '' : ' class="text"'}>${body}</main>
 ${ADS.box(kind, lang)}<footer><p>${t.support}</p><p><a class="give" data-ev="donate" href="${esc(SITE.coffeeUrl)}" rel="noopener">${t.coffee}</a></p>
 <p><a href="/${lang}/about">${t.about}</a><a href="/${lang}/privacy">${t.privacy}</a><a href="/${lang}/tell?p=/${lang}${path}">${t.contact}</a><a href="${esc(SITE.sourceUrl)}" rel="noopener">${t.source}</a></p></footer>
 ${summary ? `<pre id="sum" hidden>${esc(summary)}</pre>` : ''}
-${tip(lang)}
+${fabStack(lang, t, fabs)}
 ${secret ? '' : ANALYTICS}</body></html>`
 }
 
@@ -143,7 +180,7 @@ ${osint ? `<h2 id="hits"${strikes.length ? ' class="hot"' : ''}>${t.hitsH}</h2>$
 ${rows ? `<table><tr><th>${t.time}</th><th>${t.power}</th><th>${t.place}</th></tr>${rows}</table>` : ''}
 <h2>${t.official}</h2><ul class="plain">${t.links.map(([l, u]) => `<li><a${u.startsWith('tel:') ? ' class="call"' : ''} href="${u}" rel="noopener">${l}</a></li>`).join('')}</ul></section></div>
 <p class="go"><a href="/${lang}">${t.all}</a></p>`
-  return layout({ kind: 'country', alarm: alarmBar(t, strikes, { lang, now }), lang, path: `/${country.slug}`, title: t.title(name), ogTitle: sum && sum.reported !== null ? t.live(name, sum.reported, sum.rumor, t.stamp(new Date(now))) : undefined, desc: t.desc(name), siteUrl, body, hero, summary: osint && summaryText({ country, lang, state, now, siteUrl }) })
+  return layout({ kind: 'country', alarm: alarmBar(t, strikes, { lang, now }), lang, path: `/${country.slug}`, title: t.title(name), ogTitle: t.ogCountry(name), desc: t.desc(name), siteUrl, body, hero, summary: osint && summaryText({ country, lang, state, now, siteUrl }), fabs: { botName, iso: country.iso, way: 'watch', tg: 'watch' }, jsonLd: countryLd({ country, lang, siteUrl, title: t.title(name), desc: t.desc(name) }) })
 }
 
 // 공항마다 마지막으로 뜬 것이 확인된 비행기. 이름을 직접 확인한 공항과, 뜬 비행기가 있는 공항을 보여 준다.
@@ -175,9 +212,9 @@ function indexText({ lang, rows, now, siteUrl }) {
   const t = T[lang], busy = COUNTRIES.filter(c => rows[c.iso]?.reported > 0).sort((a, b) => rows[b.iso].reported - rows[a.iso].reported).slice(0, 5)
   return [`[${t.index} · ${t.stamp(new Date(now))}]`, ...busy.map(c => `• ${c.name[lang]}: ${t.cols[2]} ${rows[c.iso].reported}, ${t.cols[3]} ${rows[c.iso].rumor}`), t.warn, `${siteUrl}/${lang}`].join('\n')
 }
-function renderInfo({ lang, key, siteUrl }) {
+function renderInfo({ lang, key, siteUrl, botName }) {
   const { title, desc, body } = INFO[key][lang]
-  return layout({ lang, path: `/${key}`, title: `${title} | MESAFE`, desc, siteUrl, body: `<h1>${title}</h1>${body}` })
+  return layout({ lang, path: `/${key}`, title: `${title} | MESAFE`, desc, siteUrl, body: `<h1>${title}</h1>${body}`, fabs: { botName, way: 'show' } })
 }
 
 // news: 최근 보도(루머는 뺀다). null 이면 못 받은 것이다.
@@ -197,12 +234,16 @@ function renderIndex({ lang, siteUrl, rows, botName, now, news, strikes }) {
   const at = now || Date.now(), hero = { title: t.h1, line: placePicker(t, lang), map: renderMap({ view: HOME, lang, now: at, countries: COUNTRIES, labels: true, strikes: strikes || [], levels: Object.fromEntries(COUNTRIES.map(c => [c.iso, levelOf(line(c).advice)])) }) }
   const body = `<p class="note">${t.warn}</p><p class="go"><a class="main" data-ev="open_ways" href="/${lang}/ways">${t.ways}</a>${tgButton(t, botName)}<a class="desk" data-ev="open_board" href="/${lang}/board">${t.board}</a></p>
 <div class="cols"><section><h2 id="hits"${strikes?.length ? ' class="hot"' : ''}>${t.hitsH}</h2>${hits}<h2>${t.fresh}</h2>${latest}</section><section><h2>${t.byCountry}</h2><p class="note">${t.noteOne}</p>${list}</section></div>`
-  return layout({ lang, path: '', title: `${t.index} | MESAFE`, desc: t.indexDesc, siteUrl, body, hero, alarm: alarmBar(t, strikes, { lang, now: at }), summary: rows && now ? indexText({ lang, rows, now, siteUrl }) : '' })
+  return layout({ lang, path: '', title: `${t.index} | MESAFE`, desc: t.indexDesc, siteUrl, body, hero, alarm: alarmBar(t, strikes, { lang, now: at }), summary: rows && now ? indexText({ lang, rows, now, siteUrl }) : '', fabs: { botName, way: 'watch', tg: 'watch' }, jsonLd: websiteLd({ lang, siteUrl, desc: t.indexDesc }) })
 }
 
-function sitemap(siteUrl) {
-  const paths = ['/map', ...LANGS.flatMap(l => [`/${l}`, `/${l}/ways`, `/${l}/board`, ...COUNTRIES.map(c => `/${l}/${c.slug}`), ...Object.keys(INFO).map(k => `/${l}/${k}`)])]
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map(p => `<url><loc>${siteUrl}${p}</loc></url>`).join('\n')}\n</urlset>\n`
+// 검색에 알리는 지도. 언어별 짝이 있는 주소에는 서로를 가리키는 hreflang 을 붙이고, 마지막으로 자료를 받은 날을 적는다.
+function sitemap(siteUrl, lastmod = new Date().toISOString().slice(0, 10)) {
+  const tail = ['', '/ways', '/board', ...COUNTRIES.map(c => `/${c.slug}`), ...Object.keys(INFO).map(k => `/${k}`)]
+  const alternates = path => [...LANGS.map(l => `<xhtml:link rel="alternate" hreflang="${l}" href="${siteUrl}/${l}${path}"/>`), `<xhtml:link rel="alternate" hreflang="x-default" href="${siteUrl}/en${path}"/>`].join('')
+  const rows = [`<url><loc>${siteUrl}/map</loc><lastmod>${lastmod}</lastmod></url>`]
+  for (const path of tail) for (const lang of LANGS) rows.push(`<url><loc>${siteUrl}/${lang}${path}</loc><lastmod>${lastmod}</lastmod>${alternates(path)}</url>`)
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${rows.join('\n')}\n</urlset>\n`
 }
 
 // getState(iso) → { fires, airports, firesCheckedAt, osint, botName }
@@ -226,12 +267,15 @@ function mountPages(app, getState, { siteUrl }) {
   const page = (path, draw) => { const kept = keep(draw); app.get(path, (_req, res) => send(res, kept(stampOf(getState()), Date.now()))) }
   const send = (res, html) => res.set('Cache-Control', 'public, max-age=300').type('html').send(html)
   app.get('/', (req, res) => res.vary('Accept-Language').set('Cache-Control', 'no-store').redirect(302, `/${req.acceptsLanguages('en', 'ko') === 'ko' ? 'ko' : 'en'}`))
-  app.get('/sitemap.xml', (_req, res) => res.type('application/xml').send(sitemap(siteUrl)))
+  app.get('/sitemap.xml', (_req, res) => {
+    const s = getState(), at = [s.firesCheckedAt, s.osint?.reportsAt, s.osint?.officialAt].filter(Boolean)
+    res.type('application/xml').send(sitemap(siteUrl, new Date(at.length ? Math.max(...at) : Date.now()).toISOString().slice(0, 10)))
+  })
   for (const lang of LANGS) {
     page(`/${lang}`, now => {
       return renderIndex({ lang, siteUrl, now, botName: getState().botName, ...snapshot(getState, now) })
     })
-    for (const key of Object.keys(INFO)) app.get(`/${lang}/${key}`, (_req, res) => send(res, renderInfo({ lang, key, siteUrl })))
+    for (const key of Object.keys(INFO)) app.get(`/${lang}/${key}`, (_req, res) => send(res, renderInfo({ lang, key, siteUrl, botName: getState().botName })))
     for (const country of COUNTRIES) {
       page(`/${lang}/${country.slug}`, now => {
         const { fires, airports, firesCheckedAt, osint, botName, legs, legsAt } = getState(country.iso)

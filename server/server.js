@@ -53,7 +53,7 @@ if (process.env.SITE_URL) {
   mountPhotos(app); mountAds(app)
   mountFeedback(app, { siteUrl: process.env.SITE_URL }); checkGitHub()
   const roadsNow = () => ({ ...routes.state(), ...borders.state(), levels: { ...borders.state().levels, ...adviceLevels() } }), stateOf = iso => ({ fires: fireData, airports: airportData, firesCheckedAt, osint: osintFor(iso), botName: telegramBot?.name, legs: routes.state().legs, legsAt: routes.state().checkedAt })
-  mountWays(app, roadsNow, { siteUrl: process.env.SITE_URL }); mountPages(app, stateOf, { siteUrl: process.env.SITE_URL }); mountBoard(app, stateOf, roadsNow, { siteUrl: process.env.SITE_URL })
+  mountWays(app, () => ({ ...roadsNow(), botName: telegramBot?.name }), { siteUrl: process.env.SITE_URL }); mountPages(app, stateOf, { siteUrl: process.env.SITE_URL }); mountBoard(app, stateOf, roadsNow, { siteUrl: process.env.SITE_URL })
 }
 
 const PORT = process.env.PORT || 3001

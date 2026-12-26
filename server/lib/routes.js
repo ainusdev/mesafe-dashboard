@@ -115,7 +115,7 @@ function reach({ from, to, lang, legs, now, levels, notices }) {
 const grouped = (items, t) => { const order = [0, 1, 2, 3].flatMap(n => [t.hops(n), t.byRoad(t.hops(n))]); return [...new Set(items.map(i => i.mark))].sort((a, b) => order.indexOf(a) - order.indexOf(b)).map(k => [k, items.filter(i => i.mark === k)]) }
 const reachList = (items, t, link) => `<dl class="reach">${grouped(items, t).map(([k, l]) => `<dt>${k}</dt><dd class="go">${l.map(i => `<a href="${link(i)}">${esc(i.label)}</a>`).join('')}</dd>`).join('')}</dl>`
 
-function renderWays({ lang, siteUrl, legs, checkedAt, now, levels = {}, notices = [], from, to }) {
+function renderWays({ lang, siteUrl, legs, checkedAt, now, levels = {}, notices = [], from, to, botName }) {
   const t = T[lang], me = REGION.includes(from) ? from : '', goal = resolve(to, lang), known = fresh(checkedAt, now), raw = String(to || '').trim().slice(0, 60), typed = { near: t.near, country: goal.label, airport: `${goal.label} ${goal.airports?.[0]}` }[goal.kind] || raw
   const sorted = [...REGION].sort((a, b) => nation(a, lang).localeCompare(nation(b, lang), lang))
   // 길이 확인된 곳은 표시만 한다. 위로 올리면 나머지는 못 간다는 뜻으로 읽힌다.
@@ -150,7 +150,7 @@ ${picker({ name: 'to', label: t.to, ask: t.toPick, value: goal.kind === 'none' ?
   const body = `<h1>${t.title}</h1><p class="lead">${t.lead(CONFIG.windowHours)}</p>${form}${!me ? start() : goal.kind === 'none' ? fromHere() : answer()}
 <h2>${t.before}</h2><ul class="checks">${t.checks.map(c => `<li>${c}</li>`).join('')}</ul><p class="go">${t.help}</p>
 <p class="note">${t.source(CONFIG.hongKong.credit, TABLE_PAGE)}</p><p class="go"><a data-ev="open_map" href="/map?lang=${lang}">${t.all}</a></p>`
-  return layout({ lang, path: '/ways', title: `${t.title} | MESAFE`, desc: t.desc, siteUrl, body })
+  return layout({ lang, path: '/ways', title: `${t.title} | MESAFE`, desc: t.desc, siteUrl, body, fabs: { botName, way: '' } })
 }
 
 // ─── 받기와 저장 ─────────────────────────────────────────────────────────────
