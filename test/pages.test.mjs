@@ -101,3 +101,16 @@ test('첫 주소는 쓰는 말에 맞는 상황판으로 간다', async () => {
     }
   } finally { s.close() }
 })
+test('같은 화면은 잠깐 다시 쓰고, 새 자료가 오면 바로 새로 그린다', async () => {
+  const express = createRequire(new URL('../server/lib/pages.js', import.meta.url))('express'), app = express()
+  let drawn = 0, checked = NOW
+  mountPages(app, () => ({ get fires() { drawn++; return [] }, airports: [], firesCheckedAt: checked, osint: OS }), { siteUrl: SITE })
+  const s = app.listen(0, '127.0.0.1'); await new Promise(r => s.once('listening', r))
+  const get = async u => { const r = await fetch(`http://127.0.0.1:${s.address().port}${u}`); assert.equal(r.status, 200); return r.text() }
+  try {
+    const first = await get('/ko/saudi-arabia'), n = drawn
+    assert.ok(n > 0); assert.equal(await get('/ko/saudi-arabia'), first); assert.equal(drawn, n, '두 번째는 다시 그리지 않는다')
+    assert.notEqual(await get('/en/saudi-arabia'), first)
+    const m = drawn; checked = NOW + 1; await get('/ko/saudi-arabia'); assert.ok(drawn > m, '새 자료가 오면 다시 그린다')
+  } finally { s.close() }
+})

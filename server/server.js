@@ -65,51 +65,34 @@ function dlog(msg) { debugLog.push(`${new Date().toISOString()} ${msg}`); if (de
 // ─── 핵심 로직: 부트스트랩 ───────────────────────────────────────────────────
 
 async function bootstrap() {
-  try {
-    // [보완] Firestore 인증 에러가 나도 서버가 죽지 않도록 방어
-    try {
-      initFirestore()
-
-      const needAircraft = aircraftData.length === 0
-      const needAirports = airportData.length === 0
-
-      // 문법 에러 수정 완료
-      const [fsAircraft, fsFires, fsAirports] = await Promise.all([
-        needAircraft ? loadAircraftFromFirestore().catch(() => []) : Promise.resolve([]),
-        loadFiresFromFirestore().catch(() => []),
-        needAirports ? loadAirportsFromFirestore().catch(() => []) : Promise.resolve([])
-      ])
-
-      if (fsAircraft.length > 0) { saveAircraftCache(fsAircraft); aircraftData = loadAircraftCache() }
-      if (fsAirports.length > 0) { saveAirportsCache(fsAirports); airportData = loadAirportsCache() }
-
-      if (fsFires.length > 0) {
-        saveFiresCache(fsFires)
-        const merged = deduplicateFires(loadFiresCache())
-        if (merged.length > fireData.length) {
-          fireData = merged
-          io.emit('fires:update', fireData)
-        }
-      }
-      log('Firestore', 'Sync complete')
-    } catch (e) {
-      log('System', 'Running in Local Mode (Cloud Auth Missing)', 'warn')
-    }
-
-    // ─── [원본 배너 디자인 유지] ───
-    server.listen(PORT, HOST, () => {
-      console.log(`
+  // 문을 먼저 연다. 자료가 아직 없으면 화면은 '확인 안 됨'으로 보인다.
+  server.listen(PORT, HOST, () => {
+    console.log(`
 ╔══════════════════════════════════════════╗
 ║  MESAFE   // CONFLICT MONITOR — BACKEND  ║
 ║  http://localhost:${PORT}                   ║
 ╚══════════════════════════════════════════╝`)
-    })
+  })
+  try { initFirestore() } catch (e) { log('System', 'Running in Local Mode (Cloud Auth Missing)', 'warn') }
+  try { startPollingCycles() } catch (err) { log('System', `Critical Error: ${err.message}`, 'error') }
+  await syncFirestore().catch(e => log('Firestore', `Sync skipped: ${e.message}`, 'warn'))
+}
 
-    startPollingCycles()
-
-  } catch (err) {
-    log('System', `Critical Error: ${err.message}`, 'error')
+// 옛 저장소에서 모자란 자료만 채운다. 기다리는 동안 새로 받은 자료는 덮지 않는다.
+async function syncFirestore() {
+  const [fsAircraft, fsFires, fsAirports] = await Promise.all([
+    aircraftData.length ? [] : loadAircraftFromFirestore().catch(() => []),
+    loadFiresFromFirestore().catch(() => []),
+    airportData.length ? [] : loadAirportsFromFirestore().catch(() => []),
+  ])
+  if (fsAircraft.length > 0 && !aircraftData.length) { saveAircraftCache(fsAircraft); aircraftData = loadAircraftCache() }
+  if (fsAirports.length > 0 && !airportData.length) { saveAirportsCache(fsAirports); airportData = loadAirportsCache() }
+  if (fsFires.length > 0) {
+    saveFiresCache(fsFires)
+    const merged = deduplicateFires(loadFiresCache())
+    if (merged.length > fireData.length) { fireData = merged; io.emit('fires:update', fireData) }
   }
+  log('Firestore', 'Sync complete')
 }
 
 // ─── 데이터 폴링 로직 ────────────────────────────────────────────────────────

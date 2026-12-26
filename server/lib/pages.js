@@ -160,20 +160,29 @@ function sitemap(siteUrl) {
 }
 
 // getState(iso) → { fires, airports, firesCheckedAt, osint, botName }
+// 그린 화면을 잠깐 다시 쓴다. 새 자료(stamp)가 오거나 시간이 지나면 다시 그린다.
+const KEEP_MS = 60_000
+function keep(draw) {
+  let html, stamp, at = 0
+  return (nextStamp, now) => {
+    if (html === undefined || stamp !== nextStamp || now - at >= KEEP_MS) { html = draw(now); stamp = nextStamp; at = now }
+    return html
+  }
+}
+
 function mountPages(app, getState, { siteUrl }) {
+  const stampOf = ({ firesCheckedAt, osint, botName }) => [firesCheckedAt, osint?.officialAt, osint?.reportsAt, botName].join('|')
+  const page = (path, draw) => { const kept = keep(draw); app.get(path, (_req, res) => send(res, kept(stampOf(getState()), Date.now()))) }
   const send = (res, html) => res.set('Cache-Control', 'public, max-age=300').type('html').send(html)
   app.get('/', (req, res) => res.vary('Accept-Language').set('Cache-Control', 'no-store').redirect(302, `/${req.acceptsLanguages('en', 'ko') === 'ko' ? 'ko' : 'en'}`))
   app.get('/sitemap.xml', (_req, res) => res.type('application/xml').send(sitemap(siteUrl)))
   for (const lang of LANGS) {
-    app.get(`/${lang}`, (_req, res) => {
-      const now = Date.now()
-      send(res, renderIndex({ lang, siteUrl, now, botName: getState().botName, rows: Object.fromEntries(COUNTRIES.map(c => [c.iso, summarize(c, getState(c.iso), now)])) }))
-    })
+    page(`/${lang}`, now => renderIndex({ lang, siteUrl, now, botName: getState().botName, rows: Object.fromEntries(COUNTRIES.map(c => [c.iso, summarize(c, getState(c.iso), now)])) }))
     for (const key of Object.keys(INFO)) app.get(`/${lang}/${key}`, (_req, res) => send(res, renderInfo({ lang, key, siteUrl })))
     for (const country of COUNTRIES) {
-      app.get(`/${lang}/${country.slug}`, (_req, res) => {
+      page(`/${lang}/${country.slug}`, now => {
         const { fires, airports, firesCheckedAt, osint, botName } = getState(country.iso)
-        send(res, renderCountry({ country, lang, fires, airports, checkedAt: firesCheckedAt, now: Date.now(), siteUrl, osint, botName }))
+        return renderCountry({ country, lang, fires, airports, checkedAt: firesCheckedAt, now, siteUrl, osint, botName })
       })
     }
   }

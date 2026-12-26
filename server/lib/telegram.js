@@ -111,6 +111,9 @@ function alertsFor(subs, fresh, siteUrl) {
   })
 }
 
+// 연결이 여러 길로 다 실패하면 message 가 비어 있다
+const why = e => e.message || e.code || e.errors?.map(x => x.message || x.code).filter(Boolean).join(', ') || e.name
+
 function createBot({ call, file, siteUrl, getOsint = snapshot, log, gapMs = 50 }) {
   let state = { subs: {}, sent: EMPTY_SENT }, offset = 0
   try { state = { ...state, ...JSON.parse(fs.readFileSync(file, 'utf8')) } } catch (e) { if (e.code !== 'ENOENT') throw e }
@@ -123,7 +126,7 @@ function createBot({ call, file, siteUrl, getOsint = snapshot, log, gapMs = 50 }
       offset = u.update_id + 1
       const r = handle(u, state.subs, { osint: getOsint(), now: Date.now(), siteUrl })
       state.subs = r.subs; save()
-      for (const c of r.calls) await call(c.method, c.params).catch(e => log(`${c.method}: ${e.message}`, 'error'))
+      for (const c of r.calls) await call(c.method, c.params).catch(e => log(`${c.method}: ${why(e)}`, 'error'))
     }
   }
   // 보냈다고 먼저 적고 보낸다. 실패해도 다시 보내지 않으므로 두 번 가는 일이 없다.
@@ -132,7 +135,7 @@ function createBot({ call, file, siteUrl, getOsint = snapshot, log, gapMs = 50 }
     state.sent = sent; save()
     for (const m of alertsFor(state.subs, fresh, siteUrl)) {
       try { await call('sendMessage', m) } catch (e) {
-        if (e.response?.status === 403) { delete state.subs[m.chat_id]; save() } else log(`sendMessage: ${e.message}`, 'error')
+        if (e.response?.status === 403) { delete state.subs[m.chat_id]; save() } else log(`sendMessage: ${why(e)}`, 'error')
       }
       await new Promise(r => setTimeout(r, gapMs))
     }
@@ -146,11 +149,11 @@ function startTelegram({ token, siteUrl, file, log }) {
   const bot = createBot({ call, file, siteUrl, log: safe })
   bot.name = null // 사이트가 이 이름으로 버튼을 만든다
   ;(async () => {
-    while (!bot.name) bot.name = await call('getMe', {}).then(me => me.username).catch(e => { safe(`getMe: ${e.message}`, 'error'); return new Promise(r => setTimeout(r, 30000)) })
+    while (!bot.name) bot.name = await call('getMe', {}).then(me => me.username).catch(e => { safe(`getMe: ${why(e)}`, 'error'); return new Promise(r => setTimeout(r, 30000)) })
     safe(`ready @${bot.name}`)
-    for (;;) await bot.step().catch(e => { safe(`getUpdates: ${e.message}`, 'error'); return new Promise(r => setTimeout(r, 10000)) })
+    for (;;) await bot.step().catch(e => { safe(`getUpdates: ${why(e)}`, 'error'); return new Promise(r => setTimeout(r, 10000)) })
   })()
   return bot
 }
 
-module.exports = { handle, pickNew, alertsFor, createBot, startTelegram, EMPTY_SENT }
+module.exports = { why, handle, pickNew, alertsFor, createBot, startTelegram, EMPTY_SENT }

@@ -99,3 +99,10 @@ test('알림에는 고른 나라의 사이트 페이지로 가는 길이 있다'
   const [m] = alertsFor({ 1: { lang: 'ko', levels: ['reported'], countries: ['SA'] } }, [rep('reported', 'Port closed in Jeddah', ['SA', 'YE'])], ctx.siteUrl)
   assert.match(m.text, /https:\/\/mesafe\.ainus\.dev\/ko\/saudi-arabia/); assert.doesNotMatch(m.text, /ko\/yemen/)
 })
+
+test('이유가 비어 있는 연결 오류도 기록에 이유가 남는다', () => {
+  const { why } = createRequire(import.meta.url)('../server/lib/telegram.js')
+  assert.equal(why(new Error('timeout')), 'timeout')
+  assert.equal(why(Object.assign(new AggregateError([]), { code: 'ETIMEDOUT' })), 'ETIMEDOUT')
+  assert.equal(why(new AggregateError([Object.assign(new Error(''), { code: 'ENETUNREACH' })])), 'ENETUNREACH')
+})
