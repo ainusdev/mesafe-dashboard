@@ -114,7 +114,7 @@ const row = (i, t) => `<li style="margin:12px 0"><span style="background:${COLOR
 function renderOsint({ lang, official, reports, officialAt, reportsAt, now }) {
   const t = T[lang]
   const part = (fresh, items, unknown, none) => !fresh ? `<p>${unknown}</p>` : items.length ? `<ul style="list-style:none;padding:0">${items.map(i => row(i, t)).join('')}</ul>` : `<p>${none}</p>`
-  return `<h2>${t.h}</h2>${part(isFresh('official', officialAt, now), official, t.offUnknown, t.offNone)}${part(isFresh('reports', reportsAt, now), reports.slice(0, 15), t.repUnknown, t.repNone)}<p class="muted">${t.rule(CONFIG.minOutlets)} News links: <a href="https://www.gdeltproject.org/">GDELT Project</a>.</p>`
+  return `<h2>${t.h}</h2>${part(isFresh('official', officialAt, now), official, t.offUnknown, t.offNone)}${part(isFresh('reports', reportsAt, now), [...reports].sort((a, b) => (a.level === 'rumor') - (b.level === 'rumor') || b.at - a.at).slice(0, CONFIG.maxShown), t.repUnknown, t.repNone)}<p class="muted">${t.rule(CONFIG.minOutlets)} News links: <a href="https://www.gdeltproject.org/">GDELT Project</a>.</p>`
 }
 
 // ─── 받아 오기 ───────────────────────────────────────────────────────────────

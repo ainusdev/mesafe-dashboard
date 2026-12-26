@@ -1,5 +1,6 @@
 {
   "windowHours": 24,
+  "maxShown": 25,
   "minOutlets": 3,
   "knownOutlets": ["reuters.com", "apnews.com", "bbc.com", "bbc.co.uk", "aljazeera.com", "france24.com", "dw.com", "cnn.com", "nytimes.com", "washingtonpost.com", "theguardian.com", "ft.com", "bloomberg.com", "arabnews.com", "timesofisrael.com", "thenationalnews.com", "yna.co.kr", "middleeasteye.net", "aawsat.com", "al-monitor.com", "gulfnews.com", "khaleejtimes.com", "thepeninsulaqatar.com", "gulf-times.com", "qatar-tribune.com", "kuwaittimes.com", "timesofoman.com", "omanobserver.om", "jordantimes.com", "rudaw.net", "haaretz.com", "jpost.com", "euronews.com", "sky.com", "independent.co.uk", "telegraph.co.uk", "wsj.com", "economist.com", "time.com", "usatoday.com", "cbsnews.com", "nbcnews.com", "abcnews.go.com", "npr.org", "politico.com", "axios.com", "latimes.com", "cbc.ca", "abc.net.au", "scmp.com", "straitstimes.com", "japantimes.co.jp", "koreaherald.com", "koreatimes.co.kr", "thehindu.com", "indianexpress.com", "hindustantimes.com", "dawn.com", "geo.tv"],
   "stateOutlets": ["presstv.co.uk", "presstv.ir", "presstv.com", "irna.ir", "sana.sy", "spa.gov.sa", "wam.ae", "qna.org.qa", "kuna.net.kw", "petra.gov.jo", "aa.com.tr", "tass.com", "rt.com"],

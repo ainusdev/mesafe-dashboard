@@ -89,3 +89,9 @@ test('신문 이름에 든 나라 이름을 소식의 나라로 착각하지 않
 test('정식 언론은 루머로 표시하지 않는다', () => {
   for (const d of ['middleeasteye.net', 'gulfnews.com', 'aawsat.com']) assert.equal(labelReports([art('Drone attack on Kuwait', d)], NOW)[0].level, 'reported', d)
 })
+test('언론 보도를 루머보다 먼저 보여 준다', () => {
+  const r = (level, title, at) => ({ level, title, url: 'https://a.net/1', source: 'a.net', outlets: 1, at, isos: ['KW'] })
+  const many = Array.from({ length: 20 }, (_, i) => r('rumor', `newer rumor ${i}`, NOW - i))
+  const html = renderOsint({ lang: 'en', official: [], reports: [...many, r('reported', 'older report', NOW - 9 * H)], officialAt: NOW, reportsAt: NOW, now: NOW })
+  assert.ok(html.includes('older report')); assert.ok(html.indexOf('older report') < html.indexOf('newer rumor 0'))
+})
