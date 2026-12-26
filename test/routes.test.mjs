@@ -122,8 +122,32 @@ test('가려는 곳은 누르면 열리고, 맨 위에 찾는 칸, 그 아래에
 
 test('있는 나라만 골라도 갈 수 있는 곳이 나오고, 확인된 곳은 순서를 바꾸지 않고 표시만 한다', () => {
   const html = draw({ from: 'AE', to: '', legs: [leg('DXB', 'BKK'), leg('DXB', 'HKG'), leg('HKG', 'ICN')] })
-  assert.match(html, /아랍에미리트에서 길이 확인된 곳/); assert.match(html, /<h3>직항 확인<\/h3><p class="go"><a [^>]*to=TH">태국</); assert.match(html, /<h3>갈아타는 길 확인<\/h3><p class="go"><a [^>]*to=KR">한국</)
+  assert.match(html, /아랍에미리트에서 길이 확인된 곳/); assert.match(html, /<dt>직항<\/dt><dd class="go"><a [^>]*to=TH">태국</); assert.match(html, /<dt>경유 1회<\/dt><dd class="go"><a [^>]*to=KR">한국</)
   const at = v => html.indexOf(`<button name="to" value="${v}"`); assert.ok(at('KR') < at('JP') && at('JP') < at('TH')); assert.doesNotMatch(html, /일본<\/b><em>/)
 })
 
 test('사람들이 다르게 적는 도시 이름도 찾는다', () => { for (const [s, k] of [['압하', 'AHB'], ['젯다', 'JED'], ['아브하', 'AHB']]) assert.equal(resolve(s, 'ko').airports?.[0], k, s) })
+const four = () => renderWays({ lang: 'ko', siteUrl: 'https://m.test', legs: [leg('JED', 'AUH'), leg('JED', 'BAH'), leg('JED', 'DXB'), leg('DMM', 'AMM')], checkedAt: NOW, now: NOW, levels: { SA: 3, AE: 3, BH: 3, JO: 3 }, from: 'SA', to: 'near' })
+test('지도에는 목록에 있는 길이 모두 있고, 번호가 목록과 같고, 고른 길 하나만 진하다', () => {
+  const html = four(), svg = html.match(/<figure class="way"[\s\S]*?<\/figure>/)[0], list = html.slice(html.indexOf('</figure>'))
+  assert.deepEqual([...svg.matchAll(/<g class="r[^"]*" data-w="(\d)"/g)].map(m => m[1]).sort(), ['1', '2', '3', '4']); assert.equal((svg.match(/class="r on"/g) || []).length, 1)
+  assert.deepEqual([...list.matchAll(/<li data-w="(\d)"/g)].map(m => m[1]), ['1', '2', '3', '4']); assert.match(list, /<button class="num" aria-pressed="true" aria-label="1번 길을 지도에서 보기">1<\/button>/); assert.equal((list.match(/aria-pressed="false"/g) || []).length, 3)
+  for (const [n, city] of [[1, '아부다비'], [2, '마나마'], [3, '두바이'], [4, '암만']]) { const g = svg.match(new RegExp(`data-w="${n}"[\\s\\S]*?</g>`))[0], li = list.match(new RegExp(`<li data-w="${n}"[\\s\\S]*?</li>`))[0]; const own = ['아부다비', '마나마', '두바이', '암만'].filter(c => li.includes(c)); assert.equal(own.length, 1); assert.ok(g.includes(own[0]), `${n} ${city}`) }
+})
+test('번호표는 서로 겹치지 않는다', () => {
+  const at = [...four().matchAll(/<g class="tag" transform="translate\(([\d.]+) ([\d.]+)\)" data-r="([\d.]+)"/g)].map(m => m.slice(1).map(Number)); assert.equal(at.length, 4)
+  at.forEach(([x, y, r], i) => at.slice(i + 1).forEach(([a, b]) => assert.ok(Math.hypot(x - a, y - b) >= 2 * r)))
+})
+test('길이 하나뿐이면 번호를 붙이지 않는다', () => { const html = renderWays({ lang: 'ko', siteUrl: 'https://m.test', legs: [leg('JED', 'DXB')], checkedAt: NOW, now: NOW, levels: { SA: 3, AE: 3 }, from: 'SA', to: 'near' }); assert.doesNotMatch(html, /class="num"|class="tag"/) })
+test('번호표는 도시 이름과 비행기를 가리지 않고, 이름은 지도 밖으로 잘리지 않는다', () => {
+  const svg = four().match(/<svg viewBox="([\d. -]+)"[\s\S]*?<\/svg>/), [x, y, w, h] = svg[1].split(' ').map(Number)
+  const tags = [...svg[0].matchAll(/<g class="tag" transform="translate\(([\d.]+) ([\d.]+)\)" data-r="([\d.]+)"/g)].map(m => m.slice(1).map(Number))
+  const names = [...svg[0].matchAll(/<text x="([\d.]+)" y="([\d.]+)" font-size="([\d.]+)"[^>]*>([^<]+)</g)].map(m => ({ x: +m[1], y: +m[2], f: +m[3], half: [...m[4]].length * m[3] / 2 })), jets = [...svg[0].matchAll(/class="jet" transform="translate\(([\d.]+) ([\d.]+)\)[^>]*font-size="([\d.]+)"/g)].map(m => m.slice(1).map(Number))
+  assert.equal(tags.length, 4); assert.ok(names.length >= 6 && jets.length)
+  for (const n of names) assert.ok(n.y + n.f * .3 <= y + h && n.x - n.half >= x - 1 && n.x + n.half <= x + w + 1, '이름이 잘린다')
+  for (const [a, b, r] of tags) {
+    assert.ok(a - r >= x && a + r <= x + w && b - r >= y && b + r <= y + h, '번호표가 잘린다')
+    for (const n of names) assert.ok(Math.hypot(Math.max(0, Math.abs(a - n.x) - n.half), Math.max(0, n.y - n.f * .85 - b, b - n.y - n.f * .2)) >= r, '번호표가 이름을 가린다')
+    for (const [p, q, f] of jets) assert.ok(Math.hypot(a - p, b - q) >= r + f * .4, '번호표가 비행기를 가린다')
+  }
+})

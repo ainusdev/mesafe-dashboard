@@ -66,7 +66,7 @@ const { renderWays } = require('../server/lib/routes.js')
 const show = (o = {}) => renderWays({ lang: 'ko', siteUrl: 'https://m.test', legs: [leg('JED', 'DXB', { at: NOW - 60_000 }), leg('DXB', 'HKG'), leg('HKG', 'ICN')], checkedAt: NOW, now: NOW, levels: { SA: 3, AE: 3, JO: 3, QA: 3 }, from: 'SA', to: 'KR', notices: B.noticesOf('JO', 'jordan', uk('<p>The land border crossings between Jordan and Saudi Arabia are open 24 hours a day.</p>')), ...o })
 test('바로 가는 길이 없으면 이웃 나라로 어떻게 나가는지와 그다음 비행기를 차례로 보여 준다', () => {
   const html = show(), i = s => { const n = html.indexOf(s); assert.ok(n > 0, s); return n }
-  assert.ok(i('이웃 나라로 나가서 가는 길') < i('아랍에미리트로 나가기')); assert.match(html, /제다 <small>JED<\/small> → 두바이/); assert.match(html, /육로[\s\S]*Al Ghuwaifat/); assert.match(html, /열렸는지 확인 안 됨/)
+  assert.ok(i('가는 길</h2>') < i('경유 2회</em><h3>아랍에미리트로 나가기')); assert.match(html, /제다 <small>JED<\/small> → 두바이/); assert.match(html, /육로[\s\S]*Al Ghuwaifat/); assert.match(html, /열렸는지 확인 안 됨/)
   assert.match(html, /href="https:\/\/www\.google\.com\/maps\/dir\/\?api=1&amp;destination=24\.\d+,51\.\d+"/); assert.match(html, /두바이 <small>DXB<\/small> → 홍콩 <small>HKG<\/small> → 인천/)
 })
 test('이어지는 비행기가 없는 이웃도 국경은 알려 주고, 정부 글 원문과 날짜를 붙인다', () => {
@@ -74,7 +74,7 @@ test('이어지는 비행기가 없는 이웃도 국경은 알려 주고, 정부
   assert.ok(at > 0); assert.match(land, /요르단[\s\S]*Al Mudawara[\s\S]*열려 있다고 안내됨[\s\S]*open 24 hours a day[\s\S]*영국 외교부, 12월 15일/); assert.match(land, /차를 가지고 나갈 수 있는지/)
   assert.doesNotMatch(land, /예멘|이라크/, '더 위험한 나라로는 안내하지 않는다')
 })
-test('직항이나 한 번 갈아타는 길이 있으면 이웃 나라를 거치라고 하지 않는다', () => { assert.doesNotMatch(show({ legs: [leg('JED', 'ICN')] }), /이웃 나라로 나가서 가는 길/) })
+test('직항이나 한 번 갈아타는 길이 있으면 이웃 나라를 거치라고 하지 않는다', () => { const html = show({ legs: [leg('JED', 'ICN')] }); assert.doesNotMatch(html, /로 나가기</); assert.match(html, /직항<\/em>/) })
 test('국경 안내 문장은 밖에서 온 글이라 그대로 실행되지 않는다', () => { const n = [{ iso: 'JO', head: '', text: 'The border with Saudi Arabia is open <img src=x onerror=1>', url: 'https://www.gov.uk/x', at: NOW }]; assert.doesNotMatch(show({ notices: n }), /<img src=x/) })
 test('오래된 열림 안내는 오래됐다고 하고, 닫힘 안내는 오래돼도 그대로 믿는다', () => {
   const late = NOW + 200 * 24 * H, st = (txt, now) => B.statusOf('SA', 'AE', say('SA', txt), pairs, now).state
@@ -83,5 +83,9 @@ test('오래된 열림 안내는 오래됐다고 하고, 닫힘 안내는 오래
 test('같은 문장은 한 번만 옮기고, 갈 수 있는 곳은 방법별로 묶는다', () => {
   const n = ['JO', 'SA'].map(iso => ({ iso, head: '', text: 'The border between Jordan and Saudi Arabia is open.', url: `https://www.gov.uk/${iso}`, at: NOW }))
   assert.equal(B.statusOf('SA', 'JO', n, undefined, NOW).quotes.length, 1)
-  const html = show({ to: '' }); assert.match(html, /<h3>이웃 나라를 거치는 길 확인<\/h3><p class="go"><a href="\/ko\/ways\?from=SA&amp;to=KR">한국<\/a>/)
+  const html = show({ to: '' }); assert.match(html, /<dt>경유 2회<\/dt><dd class="go"><a href="\/ko\/ways\?from=SA&amp;to=KR">한국<\/a>/)
+})
+test('길은 경유 횟수로 적고, 육로로 시작하면 육로라고 적는다', () => {
+  assert.match(show(), /경유 2회<\/em><h3>아랍에미리트로/); assert.match(show({ legs: [leg('DXB', 'HKG'), leg('HKG', 'ICN')] }), /육로 \+ 경유 1회<\/em><h3>아랍에미리트로/); assert.match(show({ legs: [leg('DXB', 'ICN')] }), /육로 \+ 직항<\/em>/)
+  assert.match(show({ legs: [leg('JED', 'AUH'), leg('DXB', 'ICN')] }), /아부다비에서 두바이까지는 따로 이동해야 합니다/, '내린 곳과 다음 비행기가 뜨는 곳이 다르면 알린다')
 })
