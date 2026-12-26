@@ -35,3 +35,28 @@ test('/ads.txt 는 광고 번호가 없어도 200 text/plain 으로 소유 확�
   handler({}, res)
   assert.equal(res.code ?? 200, 200); assert.equal(res.ct, 'text/plain'); assert.equal(res.body, 'google.com, pub-3562385732702588, DIRECT, f08c47fec0942fa0\n')
 })
+test('Search Console 확인 파일은 공개 폴더에 그대로 있고 같은 바이트로 내보내며, 머리에도 확인 표시가 있다', async () => {
+  const want = Buffer.from('google-site-verification: google6823c1ed12266da9.html'), file = readFileSync(new URL('../public/google6823c1ed12266da9.html', import.meta.url))
+  assert.equal(file.length, 53); assert.deepEqual(file, want)
+  const express = createRequire(new URL('../server/lib/pages.js', import.meta.url))('express'), app = express(); mountAds(app)
+  const s = app.listen(0, '127.0.0.1'); await new Promise(r => s.once('listening', r))
+  try {
+    const r = await fetch(`http://127.0.0.1:${s.address().port}/google6823c1ed12266da9.html`)
+    assert.equal(r.status, 200); assert.match(r.headers.get('content-type') || '', /text\/html/); assert.deepEqual(Buffer.from(await r.arrayBuffer()), want)
+  } finally { s.close() }
+  const gsc = /<meta name="google-site-verification" content="1hkT91fJJ-rIUyqG9pv9z_Ri8GDifoEccgPSp6xFh_o"\s*\/?>/, head = html => html.slice(html.indexOf('<head>'), html.indexOf('</head>'))
+  for (const html of pages().filter((_, i) => i !== 3)) { assert.match(head(html), gsc); assert.match(head(html), /google-adsense-account/) }
+  const spa = readFileSync(new URL('../index.html', import.meta.url), 'utf8'); assert.match(head(spa), gsc); assert.match(head(spa), /google-adsense-account/)
+})
+test('개인정보 안내와 소개는 광고가 없다고 하지 않고, 애드센스 쿠키와 구글 광고 설정을 차분히 알린다', () => {
+  for (const lang of ['ko', 'en']) for (const key of ['privacy', 'about']) {
+    const html = renderInfo({ lang, key, siteUrl: SITE })
+    assert.doesNotMatch(html, /광고가 없습니다|There are no ads|no ads now/i)
+    assert.match(html, /Google AdSense/)
+  }
+  for (const lang of ['ko', 'en']) {
+    const html = renderInfo({ lang, key: 'privacy', siteUrl: SITE })
+    assert.match(html, /https:\/\/adssettings\.google\.com\//); assert.match(html, /https:\/\/policies\.google\.com\/technologies\/partner-sites/)
+  }
+  assert.match(renderInfo({ lang: 'ko', key: 'privacy', siteUrl: SITE }), /쿠키를 사용할 수 있습니다/); assert.match(renderInfo({ lang: 'en', key: 'privacy', siteUrl: SITE }), /may use cookies/)
+})

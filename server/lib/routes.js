@@ -5,6 +5,7 @@ const path = require('path')
 const axios = require('axios')
 const CONFIG = require('../data/routes.json')
 const { layout, esc } = require('./pages')
+const { relTag, WORDS } = require('./time')
 const { HOME, WAYS, WORLD } = require('./map')
 const { A, land, nation, country, resolve, suggest } = require('./places')
 const { REGION, HOUR, fresh, hongKongLegs, seenLegs, addLegs, findWays } = require('./legs')
@@ -20,7 +21,7 @@ const T = {
     none: '지금 확인된 길이 없습니다. 비행기가 없다는 뜻은 아닙니다. 항공사나 영사안전콜센터에 물어보세요.', nearNone: '지금 확인된 편이 없습니다. 비행기가 없다는 뜻은 아닙니다.',
     stale: '확인 안 됨. 항공 자료를 최근에 받지 못했습니다. 잠시 뒤에 다시 열어 보세요.', thin: n => `${n}에는 비행기 신호를 받는 곳이 적어, 떠난 비행기가 자료에 안 잡힐 때가 많습니다.`,
     open: '지금 한국까지 길이 확인된 나라', before: '예약하기 전에', checks: ['좌석과 요금은 알 수 없습니다. 항공사에 확인하세요.', '갈아탈 시간이 되는지, 거치는 나라에 비자가 필요한지도 확인하세요. 저희는 확인하지 않았습니다.'],
-    ago: m => (m < 60 ? `${Math.max(1, m)}분 전` : `${Math.round(m / 60)}시간 전`), arrive: '홍콩공항 도착', depart: '홍콩공항 출발', via: '홍콩공항 자료로 확인', seen: '비행 중 확인', late: m => `${m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60 ? `${m % 60}분 ` : ''}` : `${m}분 `}늦음`, level: n => `미국 정부 안내 ${n}단계`,
+    arrive: '홍콩공항 도착', depart: '홍콩공항 출발', via: '홍콩공항 자료로 확인', seen: '비행 중 확인', late: m => `${m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60 ? `${m % 60}분 ` : ''}` : `${m}분 `}늦음`, level: n => `미국 정부 안내 ${n}단계`,
     source: (hk, sd) => `자료: <a href="${hk}" rel="noopener">홍콩공항</a>, 비행기 위치 <a href="https://adsb.lol" rel="noopener">adsb.lol</a>(<a href="https://opendatacommons.org/licenses/odbl/1-0/" rel="noopener">ODbL</a>), 노선표 <a href="${sd}" rel="noopener">standing-data</a>. '비행 중 확인'은 비행기 위치와 공개 노선표를 맞춰 본 것이라 틀릴 수 있습니다. 화물기는 뺐습니다.`,
     outTo: c => `${c}${ro(c)} 나가기`, plane: '비행기', road: '육로', post: '이름 모르는 검문소', go: '검문소 지도',
     landH: '육로로 넘어가는 국경', landCheck: '국경을 넘기 전에 열렸는지, 비자가 필요한지, 차를 가지고 나갈 수 있는지 확인하세요. 저희는 확인하지 않았습니다.', state: { open: '열려 있다고 안내됨', old: '몇 달 전 안내로는 열려 있음', closed: '닫혔다고 안내됨', mixed: '안내가 엇갈림', unknown: '열렸는지 확인 안 됨' }, day: d => `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`,
@@ -34,7 +35,7 @@ const T = {
     none: 'No route is confirmed right now. That does not mean there are no flights. Ask an airline or your embassy.', nearNone: 'No flight is confirmed right now. That does not mean there are none.',
     stale: 'Not confirmed. We have not received flight data recently. Please try again shortly.', thin: n => `Few receivers cover ${n}, so departing flights are often missing from our data.`,
     open: 'Countries with a confirmed way to South Korea', before: 'Before you book', checks: ['We do not know seats or fares. Check with the airline.', 'Check that you have time to change planes and whether you need a transit visa. We have not checked these.'],
-    ago: m => (m < 60 ? `${Math.max(1, m)} min ago` : `${Math.round(m / 60)} h ago`), arrive: 'arrived at Hong Kong', depart: 'left Hong Kong', via: 'confirmed by Hong Kong airport data', seen: 'seen in flight', late: m => `${m} min late`, level: n => `US advice level ${n}`,
+    arrive: 'arrived at Hong Kong', depart: 'left Hong Kong', via: 'confirmed by Hong Kong airport data', seen: 'seen in flight', late: m => `${m} min late`, level: n => `US advice level ${n}`,
     source: (hk, sd) => `Data: <a href="${hk}" rel="noopener">Hong Kong airport</a>, aircraft positions <a href="https://adsb.lol" rel="noopener">adsb.lol</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" rel="noopener">ODbL</a>), routes <a href="${sd}" rel="noopener">standing-data</a>. "Seen in flight" matches a position with a public route table and can be wrong. Cargo flights are left out.`,
     outTo: c => `Leave through ${c}`, plane: 'By air', road: 'By land', post: 'Unnamed crossing', go: 'Map of the crossing',
     landH: 'Land borders you could cross', landCheck: 'Before you go, check that the border is open, whether you need a visa and whether you can take your car. We have not checked these.', state: { open: 'Reported open', old: 'Open when last reported, months ago', closed: 'Reported closed', mixed: 'Reports disagree', unknown: 'Not confirmed open' }, day: d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
@@ -50,7 +51,7 @@ const title = (way, lang) => cities(way).map(c => A[c][lang]).join(' → ')
 const titleHtml = (way, lang) => cities(way).map(c => `${esc(A[c][lang])} <small>${c}</small>`).join(' → ')
 
 function proof(l, lang, now) {
-  const t = T[lang], who = airlines[l.airline]?.[lang] || l.airline, ago = t.ago(Math.round((now - l.at) / 60000))
+  const t = T[lang], who = airlines[l.airline]?.[lang] || l.airline, ago = relTag(l.at, now, WORDS[lang])
   const what = l.proof === 'seen' ? t.seen : l.to === 'HKG' ? t.arrive : l.from === 'HKG' ? t.depart : t.via
   return `<span>${esc(who)}${l.proof === 'seen' ? '' : ` ${esc(l.flight)}`}, ${ago} ${what}${l.late >= CONFIG.lateMinutes ? `. <b>${t.late(l.late)}</b>` : ''}</span>`
 }

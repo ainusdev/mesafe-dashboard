@@ -228,7 +228,31 @@ test('흐르는 띠는 누구나 멈출 수 있고, 영사콜센터 전화는 �
 test('바깥 링크 표시는 사파리에서 상자로 보이던 마스크를 쓰지 않는다', () => { const css = readFileSync(new URL('../server/lib/page.css', import.meta.url), 'utf8'); assert.doesNotMatch(css, /mask:/); assert.equal((css.match(/--out:url/g) || []).length, 3, '밝은 화면, 어두운 화면, 사진 위') })
 test('흐르는 띠에도 어느 언론인지 적고, 시각이 무엇인지 밝힌다', () => {
   const hit = { name: 'Riyadh', kind: 'land', coords: [46.7, 24.7], title: 'x', url: 'https://a.net/1', source: 'arabnews.com', at: NOW - 60_000 }, html = renderIndex({ lang: 'ko', siteUrl: SITE, now: NOW, rows: {}, news: [], strikes: [hit] })
-  assert.match(html.match(/<div class="alarm">[\s\S]*?<\/div>/)[0], /1분 전, arabnews\.com/); assert.match(html, /시각은 기사가 뉴스 자료에 들어온 때/)
+  assert.match(html.match(/<div class="alarm">[\s\S]*?<\/div>/)[0], /<time[^>]*>1분 전<\/time>, arabnews\.com/); assert.match(html, /시각은 기사가 뉴스 자료에 들어온 때/)
+})
+
+test('검색 제목과 미리보기 제목에는 건수를 넣지 않고, 두 언어 모두 사이트 이름으로 끝낸다', () => {
+  const { renderWays } = createRequire(import.meta.url)('../server/lib/routes.js'), { renderBoard } = createRequire(import.meta.url)('../server/lib/board.js')
+  const osint = { ...OS, strikes: [{ name: 'Riyadh', kind: 'land', coords: [46.7, 24.7], title: 'x', url: 'https://a.net/1', source: 'a.net', at: NOW - 60_000 }] }
+  const pages = [
+    renderIndex({ lang: 'ko', siteUrl: SITE, now: NOW, rows: { SA: { advice: 'Level 3: Reconsider Travel', reported: 3, rumor: 2 } }, news: OS.reports, strikes: osint.strikes }),
+    renderIndex({ lang: 'en', siteUrl: SITE, now: NOW, rows: { SA: { advice: 'Level 3: Reconsider Travel', reported: 3, rumor: 2 } }, news: OS.reports, strikes: osint.strikes }),
+    page({ lang: 'ko', osint }), page({ lang: 'en', osint }),
+    renderWays({ lang: 'ko', siteUrl: SITE, legs: [], checkedAt: NOW, now: NOW }), renderWays({ lang: 'en', siteUrl: SITE, legs: [], checkedAt: NOW, now: NOW }),
+    renderBoard({ lang: 'ko', siteUrl: SITE, now: NOW }), renderBoard({ lang: 'en', siteUrl: SITE, now: NOW }),
+    renderInfo({ lang: 'ko', key: 'privacy', siteUrl: SITE }), renderInfo({ lang: 'en', key: 'privacy', siteUrl: SITE }),
+  ]
+  for (const html of pages) {
+    const title = html.match(/<title>([^<]+)<\/title>/)[1], og = html.match(/property="og:title" content="([^"]*)"/)?.[1]
+    for (const s of [title, og].filter(Boolean)) {
+      assert.ok(s.endsWith('| MESAFE'), s)
+      assert.doesNotMatch(s, /\d+\s*(건|rumor|rumors|보도|reports)/i, `건수를 넣지 않는다: ${s}`)
+      assert.doesNotMatch(s, /\b(루머|rumors?)\b/i, `루머를 제목에 넣지 않는다: ${s}`)
+    }
+  }
+  const spa = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+  assert.match(spa, /<title>[^<]+\| MESAFE<\/title>/); assert.match(spa, /og:title" content="[^"]+\| MESAFE"/)
+  assert.doesNotMatch(spa.match(/<title>([^<]+)<\/title>/)[1], /\d+\s*(건|rumor)/i)
 })
 
 test('휴대폰에서는 길 찾기 버튼이 한 줄을 다 쓰고, 위쪽 버튼이 화면 밖으로 나가야 원형 버튼이 나타난다', () => {

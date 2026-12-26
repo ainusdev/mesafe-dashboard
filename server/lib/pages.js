@@ -6,7 +6,8 @@ const ZONES = require('../data/timezones.json')
 const INFO = require('./info')
 const fs = require('fs')
 const path = require('path')
-const { renderOsint, newsList, strikeName, isFresh, ago, LABELS: osintText } = require('./osint')
+const { renderOsint, newsList, strikeName, isFresh, LABELS: osintText } = require('./osint')
+const { relTag, LIVE } = require('./time')
 const { HOME, viewOf, renderMap } = require('./map')
 const CITIES = require('../data/cities.json')
 const ROUTES = require('../data/routes.json')
@@ -26,11 +27,11 @@ const T = {
     h1: 'Middle East now', me: 'Where you are', pick: 'Choose where you are',
     count: n => `Heat spots in the last 24 hours: <strong>${n}</strong>`,
     unknown: 'Heat spots in the last 24 hours: <strong>Not confirmed</strong>. The satellite feed has not answered recently.',
-    checked: m => `Checked ${m} min ago (NASA FIRMS)`,
+    checked: rel => `Checked ${rel} (NASA FIRMS)`,
     warn: 'This is not an official warning system. Follow your government and local authorities.',
     what: 'What a heat spot means', whatText: 'Satellites report places that are hotter than their surroundings. In this region many are gas flares at oil and gas fields, farm burning or industry. A heat spot alone does not mean an attack.',
     list: 'Strongest heat spots', time: 'Detected (UTC)', power: 'Power (MW)', place: 'Nearest airport', near: (d, a) => `${d} km from ${a}`, none: '-',
-    airports: 'Airports', airportNote: h => `From the last ${h} hours. An airport with no confirmed flight is not necessarily closed. Check with your airline before you travel.`, portSeen: (m, n) => `A flight left ${m < 60 ? `${Math.max(1, m)} min` : `${Math.round(m / 60)} h`} ago, ${n} ${n === 1 ? 'destination' : 'destinations'}`, portNone: 'No departing flight confirmed', portStale: 'Not confirmed. We have not received flight data recently.',
+    airports: 'Airports', airportNote: h => `From the last ${h} hours. An airport with no confirmed flight is not necessarily closed. Check with your airline before you travel.`, portSeen: (rel, n) => `A flight left ${rel}, ${n} ${n === 1 ? 'destination' : 'destinations'}`, portNone: 'No departing flight confirmed', portStale: 'Not confirmed. We have not received flight data recently.',
     official: 'Official travel advice', links: [['US Department of State', 'https://travel.state.gov/'], ['UK foreign travel advice', 'https://www.gov.uk/foreign-travel-advice']],
     board: 'Status board for big screens', map: 'Aircraft map', ways: 'Find a way out', all: 'All countries', index: 'Middle East safety by country', indexDesc: 'Satellite heat spots, airports and official travel advice for 14 Middle East countries.', tg: 'Telegram alerts', tgSub: 'Subscribe on Telegram', coffee: 'Buy me a coffee', support: 'This site is free. Its maker pays for the server and the domain. If it helped you, you can chip in.',
     share: 'Share', copied: 'Copied', about: 'About', privacy: 'Privacy', contact: 'Report a mistake', source: 'Source code',
@@ -46,11 +47,11 @@ const T = {
     h1: '지금 중동', me: '내가 있는 나라', pick: '내가 있는 나라 고르기',
     count: n => `최근 24시간 열점: <strong>${n}</strong>건`,
     unknown: '최근 24시간 열점: <strong>확인 안 됨</strong>. 위성 자료를 최근에 받지 못했습니다.',
-    checked: m => `${m < 1 ? '방금' : `${m}분 전`} 확인 (NASA FIRMS)`,
+    checked: rel => `${rel} 확인 (NASA FIRMS)`,
     warn: '공식 경보가 아닙니다. 외교부와 현지 당국의 안내를 따르세요.',
     what: '열점이란?', whatText: '주변보다 뜨거운 곳을 위성이 찾아낸 것입니다. 이 지역에서는 유전의 가스 불꽃, 농지 소각, 공장인 경우가 많습니다. 열점만으로 공격이라고 볼 수 없습니다.',
     list: '가장 강한 열점', time: '발견 시각 (UTC)', power: '세기 (MW)', place: '가까운 공항', near: (d, a) => `${a}에서 ${d}km`, none: '-',
-    airports: '공항', airportNote: h => `최근 ${h}시간 자료입니다. 확인하지 못했다고 공항이 닫힌 것은 아닙니다. 타기 전에 항공사에 확인하세요.`, portSeen: (m, n) => `${m < 60 ? `${Math.max(1, m)}분` : `${Math.round(m / 60)}시간`} 전 비행 확인, 도착지 ${n}곳`, portNone: '뜬 비행기를 확인하지 못했습니다', portStale: '확인 안 됨. 항공 자료를 최근에 받지 못했습니다.',
+    airports: '공항', airportNote: h => `최근 ${h}시간 자료입니다. 확인하지 못했다고 공항이 닫힌 것은 아닙니다. 타기 전에 항공사에 확인하세요.`, portSeen: (rel, n) => `${rel} 비행 확인, 도착지 ${n}곳`, portNone: '뜬 비행기를 확인하지 못했습니다', portStale: '확인 안 됨. 항공 자료를 최근에 받지 못했습니다.',
     official: '공식 안전 정보', links: [['외교부 해외안전여행', 'https://www.0404.go.kr/'], ['영사안전콜센터(24시간) +82-2-3210-0404', 'tel:+82-2-3210-0404']],
     board: '큰 화면 현황판', map: '비행기 지도', ways: '갈 수 있는 길 찾기', all: '모든 나라', index: '중동 나라별 상황', indexDesc: '중동 14개 나라의 위성 열점, 공항, 공식 안전 정보를 모았습니다.', tg: '텔레그램 알림', tgSub: '텔레그램 알림 구독', coffee: '커피 한 잔 보내기', support: 'MESAFE는 무료입니다. 서버와 도메인 비용은 만든 사람이 냅니다. 도움이 됐다면 커피 한 잔으로 응원해 주세요.',
     share: '공유하기', copied: '복사했어요', about: '소개', privacy: '개인정보 안내', contact: '틀린 내용 알리기', source: '소스 코드',
@@ -152,7 +153,7 @@ ${ADS.box(kind, lang)}<footer><p>${t.support}</p><p><a class="give" data-ev="don
 <p><a href="/${lang}/about">${t.about}</a><a href="/${lang}/privacy">${t.privacy}</a><a href="/${lang}/tell?p=/${lang}${path}">${t.contact}</a><a href="${esc(SITE.sourceUrl)}" rel="noopener">${t.source}</a></p></footer>
 ${summary ? `<pre id="sum" hidden>${esc(summary)}</pre>` : ''}
 ${fabStack(lang, t, fabs)}
-${secret ? '' : ANALYTICS}</body></html>`
+${secret ? '' : LIVE}${secret ? '' : ANALYTICS}</body></html>`
 }
 
 const tgButton = (t, name, iso) => (name ? `<a data-ev="open_telegram" href="https://t.me/${esc(name)}${iso ? `?start=${iso}` : ''}" rel="noopener">${t.tg}</a>` : '')
@@ -176,7 +177,7 @@ function renderCountry({ country, lang, fires, airports, checkedAt, now, siteUrl
 <p class="go"><a class="main" data-ev="open_ways" href="/${lang}/ways?from=${country.iso}">${t.ways}</a>${tgButton(t, botName, country.iso)}</p>
 <div class="cols"><section>${ports}
 ${osint ? `<h2 id="hits"${strikes.length ? ' class="hot"' : ''}>${t.hitsH}</h2>${!heard ? `<p>${t.hitsUnknown}</p>` : strikes.length ? `<div class="hits">${newsList(strikes, { lang, now, head: s => strikeName(s, lang) })}</div><p class="note">${pinNote(t, strikes)}</p>` : `<p>${t.hitsNone}</p>`}${renderOsint({ ...osint, lang, now })}` : ''}</section>
-<section><h2>${t.what}</h2><p>${known ? t.count(spots.length) : t.unknown}${known ? ` <span class="muted">${t.checked(Math.max(0, Math.round((now - checkedAt) / 60000)))}</span>` : ''}</p><p>${t.whatText}</p>
+<section><h2>${t.what}</h2><p>${known ? t.count(spots.length) : t.unknown}${known ? ` <span class="muted">${t.checked(relTag(checkedAt, now, osintText[lang]))}</span>` : ''}</p><p>${t.whatText}</p>
 ${rows ? `<table><tr><th>${t.time}</th><th>${t.power}</th><th>${t.place}</th></tr>${rows}</table>` : ''}
 <h2>${t.official}</h2><ul class="plain">${t.links.map(([l, u]) => `<li><a${u.startsWith('tel:') ? ' class="call"' : ''} href="${u}" rel="noopener">${l}</a></li>`).join('')}</ul></section></div>
 <p class="go"><a href="/${lang}">${t.all}</a></p>`
@@ -187,7 +188,7 @@ ${rows ? `<table><tr><th>${t.time}</th><th>${t.power}</th><th>${t.place}</th></t
 function portList(country, { lang, legs, legsAt, now }) {
   const t = T[lang], left = Object.fromEntries(Object.keys(A).filter(k => land(k) === country.iso).map(k => [k, departures(k, legs, now)]))
   const shown = Object.keys(left).filter(k => ROUTES.airports[k] || left[k].at).sort((a, b) => left[b].to.length - left[a].to.length).slice(0, ROUTES.maxPorts)
-  const row = k => { const d = left[k], name = `<strong>${esc(A[k][lang])} <small>${k}</small></strong>`; return d.at ? `<li><details><summary>${name}<span>${t.portSeen(Math.round((now - d.at) / 60000), d.to.length)}</span></summary><p>${d.to.map(c => esc(A[c][lang])).join(', ')}</p></details></li>` : `<li>${name}<span>${t.portNone}</span></li>` }
+  const row = k => { const d = left[k], name = `<strong>${esc(A[k][lang])} <small>${k}</small></strong>`; return d.at ? `<li><details><summary>${name}<span>${t.portSeen(relTag(d.at, now, osintText[lang]), d.to.length)}</span></summary><p>${d.to.map(c => esc(A[c][lang])).join(', ')}</p></details></li>` : `<li>${name}<span>${t.portNone}</span></li>` }
   return `<h2>${t.airports}</h2>${freshLegs(legsAt, now) ? `<ul class="ways ports">${shown.map(row).join('')}</ul><p class="muted">${t.airportNote(ROUTES.windowHours)}</p>` : `<p>${t.portStale}</p>`}`
 }
 
@@ -221,7 +222,7 @@ function renderInfo({ lang, key, siteUrl, botName }) {
 // 맨 위에 흐르는 빨간 띠. 어디서, 언제, 무슨 제목인지만 적는다. 끊기지 않게 같은 줄을 두 번 놓는다.
 function alarmBar(t, strikes, { lang, now }) {
   if (!strikes?.length) return ''
-  const lane = strikes.slice(0, 8).map(s => `<span><b>${esc(strikeName(s, lang))}</b> ${esc(ago(osintText[lang], s.at, now))}, ${esc(s.source)} <q>${esc(s.title)}</q></span>`).join('')
+  const lane = strikes.slice(0, 8).map(s => `<span><b>${esc(strikeName(s, lang))}</b> ${relTag(s.at, now, osintText[lang])}, ${esc(s.source)} <q>${esc(s.title)}</q></span>`).join('')
   return `<div class="alarm"><input type="checkbox" id="hold" aria-label="${t.hold}"><strong>${t.alarm}</strong><a class="go-hits" href="#hits"><span class="run" style="--t:${Math.max(18, strikes.length * 9)}s"><span class="lane">${lane}</span><span class="lane" aria-hidden="true">${lane}</span></span></a></div>\n`
 }
 function renderIndex({ lang, siteUrl, rows, botName, now, news, strikes }) {
