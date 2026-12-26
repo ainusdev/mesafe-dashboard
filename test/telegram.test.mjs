@@ -43,8 +43,8 @@ test('고른 등급과 나라만 간다', () => {
   const sub = (levels, countries = ['SA']) => ({ lang: 'en', levels, countries })
   const out = alertsFor({ 1: sub(['official']), 2: sub(['rumor']), 3: sub(['reported']), 4: sub(['official', 'reported', 'rumor'], []) }, items, ctx.siteUrl)
   assert.deepEqual(out.map(m => m.chat_id), ['1', '2', '3'])
-  assert.match(out[0].text, /OFFICIAL/); assert.doesNotMatch(out[0].text, /RUMOR|REPORTED|Jeddah|bang/)
-  assert.match(out[1].text, /RUMOR · UNCONFIRMED/); assert.equal(out[1].disable_notification, true)
+  assert.match(out[0].text, /\[OFFICIAL\/Saudi Arabia\]/); assert.doesNotMatch(out[0].text, /RUMOR|NEWS|Jeddah|bang/)
+  assert.match(out[1].text, /\[RUMOR\/Saudi Arabia\]/); assert.equal(out[1].disable_notification, true)
   assert.match(out[2].text, /Jeddah/); assert.doesNotMatch(out[2].text, /Doha/); assert.equal(out[2].disable_notification, false)
 })
 test('켜자마자 옛 소식을 쏟아내지 않고, 그 뒤 새 소식만 고른다', () => {
@@ -99,6 +99,7 @@ test('사이트의 버튼으로 들어오면 그 나라가 골라져 있고, 원
 test('알림에는 고른 나라의 사이트 페이지로 가는 길이 있다', () => {
   const [m] = alertsFor({ 1: { lang: 'ko', levels: ['reported'], countries: ['SA'] } }, [rep('reported', 'Port closed in Jeddah', ['SA', 'YE'])], ctx.siteUrl)
   assert.match(m.text, /https:\/\/mesafe\.ainus\.dev\/ko\/saudi-arabia/); assert.doesNotMatch(m.text, /ko\/yemen/)
+  assert.match(m.text, /<a href="https:\/\/mesafe\.ainus\.dev\/ko\/saudi-arabia">사우디 소식 전체 보기<\/a>$/)
 })
 
 test('이유가 비어 있는 연결 오류도 기록에 이유가 남는다', () => {
@@ -108,37 +109,75 @@ test('이유가 비어 있는 연결 오류도 기록에 이유가 남는다', (
   assert.equal(why(new AggregateError([Object.assign(new Error(''), { code: 'ENETUNREACH' })])), 'ENETUNREACH')
 })
 
-test('메시지 맨 위에 어느 나라 소식인지 먼저 적고, 항목 배지에도 나라와 도시를 붙인다', () => {
+test('메시지 맨 위에 어느 나라 소식인지 먼저 적고, 항목 배지는 등급과 짧은 나라 이름으로 적는다', () => {
   const items = [rep('reported', 'Port closed in Jeddah', ['SA']), rep('reported', 'Doha airport delays', ['QA'])]
   const [m] = alertsFor({ 1: { lang: 'ko', levels: ['reported'], countries: ['SA', 'QA'] } }, items, ctx.siteUrl)
-  assert.match(m.text, /^<b>📍 사우디아라비아, 카타르 · 새 소식<\/b>/)
-  assert.match(m.text, /<b>\[사우디아라비아 · 언론 보도\]<\/b>/)
+  assert.match(m.text, /^<b>📍 사우디아라비아, 카타르 · 새 소식 2건<\/b>/)
+  assert.match(m.text, /^\[언론\/사우디\] <b>Port closed in Jeddah<\/b>$/m)
+  assert.match(m.text, /^\[언론\/카타르\] <b>Doha airport delays<\/b>$/m)
   const [one] = alertsFor({ 1: { lang: 'ko', levels: ['reported'], countries: ['SA'] } }, [items[0]], ctx.siteUrl)
   assert.match(one.text, /^<b>📍 사우디아라비아 · 새 소식<\/b>/)
-  const withPlace = { ...rep('reported', 'Blast near Riyadh airport', ['SA']), places: [{ name: 'Riyadh', coords: [46.7, 24.7] }] }
-  const [p] = alertsFor({ 1: { lang: 'ko', levels: ['reported'], countries: ['SA'] } }, [withPlace], ctx.siteUrl)
-  assert.match(p.text, /<b>\[사우디아라비아 · 리야드 · 언론 보도\]<\/b>/)
-  const [e] = alertsFor({ 1: { lang: 'en', levels: ['reported'], countries: ['SA'] } }, [withPlace], ctx.siteUrl)
-  assert.match(e.text, /^<b>📍 Saudi Arabia · New<\/b>/)
-  assert.match(e.text, /<b>\[Saudi Arabia · Riyadh · REPORTED\]<\/b>/)
+  assert.doesNotMatch(one.text, /새 소식 1건/, '한 건이면 머리말에 건수를 적지 않는다')
+  const [e] = alertsFor({ 1: { lang: 'en', levels: ['reported'], countries: ['SA', 'QA'] } }, items, ctx.siteUrl)
+  assert.match(e.text, /^<b>📍 Saudi Arabia, Qatar · 2 new<\/b>/)
+  assert.match(e.text, /^\[NEWS\/Saudi Arabia\] <b>Port closed in Jeddah<\/b>$/m)
+  assert.match(e.text, /^\[NEWS\/Qatar\] <b>Doha airport delays<\/b>$/m)
+  const [e1] = alertsFor({ 1: { lang: 'en', levels: ['reported'], countries: ['SA'] } }, [items[0]], ctx.siteUrl)
+  assert.match(e1.text, /^<b>📍 Saudi Arabia · New<\/b>/)
+  const [o] = alertsFor({ 1: { lang: 'ko', levels: ['official'], countries: ['SA'] } }, [off()], ctx.siteUrl)
+  assert.match(o.text, /^\[공식\/사우디\] <b>SA - Level 3<\/b>$/m)
+  const [r] = alertsFor({ 1: { lang: 'ko', levels: ['rumor'], countries: ['IR'] } }, [rep('rumor', 'Loud bang in Tehran', ['IR'])], ctx.siteUrl)
+  assert.match(r.text, /^\[루머\/이란\] <b>Loud bang in Tehran<\/b>$/m)
   const many = ['SA', 'QA', 'KW', 'AE'].map(iso => rep('reported', `Headline in ${iso}`, [iso]))
   const [wide] = alertsFor({ 1: { lang: 'ko', levels: ['reported'], countries: ['SA', 'QA', 'KW', 'AE'] } }, many, ctx.siteUrl)
-  assert.match(wide.text, /^<b>📍 사우디아라비아, 카타르 외 2곳 · 새 소식<\/b>/)
+  assert.match(wide.text, /^<b>📍 사우디아라비아, 카타르 외 2곳 · 새 소식 4건<\/b>/)
+  // 항목 사이는 빈 줄 하나로 떼고, 구분선 ──── 는 쓰지 않는다
+  assert.ok(wide.text.includes('</b>\n\n[언론/')); assert.doesNotMatch(wide.text, /────/)
 })
 
-test('/ko 알림에는 저장된 한국어 제목을 링크로 쓰고 원문 영어를 아래에 작게 붙인다', () => {
+test('등급 순서는 공식·언론·루머, 같은 등급 안에서는 새 소식이 먼저다', () => {
+  const mk = (level, title, at) => ({ ...rep(level, title), at })
+  const items = [mk('rumor', 'Rumor one', NOW - 1), mk('reported', 'Report older', NOW - 3 * H), mk('reported', 'Report newer', NOW - H), mk('official', 'Official one', NOW - 5 * H)]
+  const [m] = alertsFor({ 1: { lang: 'en', levels: ['official', 'reported', 'rumor'], countries: ['SA'] } }, items, ctx.siteUrl)
+  assert.match(m.text, /^<b>📍 Saudi Arabia · 4 new<\/b>/)
+  const order = ['[OFFICIAL/Saudi Arabia] <b>Official one', '[NEWS/Saudi Arabia] <b>Report newer', '[NEWS/Saudi Arabia] <b>Report older', '[RUMOR/Saudi Arabia] <b>Rumor one'].map(s => m.text.indexOf(s))
+  assert.ok(order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])), order.join(','))
+})
+
+test('/ko 알림에는 번역한 제목만 굵게 쓰고, 원문은 한 줄 이탤릭으로 짧게 붙인다', () => {
   const KO = '제다 항구 폐쇄'
   setTranslator({ getKo: title => (title === 'Port closed in Jeddah' ? KO : null) })
   try {
     const [ko] = alertsFor({ 1: { lang: 'ko', levels: ['reported'], countries: ['SA'] } }, [rep('reported', 'Port closed in Jeddah')], ctx.siteUrl)
-    assert.match(ko.text, /<a href="https:\/\/a\.net\/1">제다 항구 폐쇄<\/a>\n<i>Port closed in Jeddah<\/i>/)
+    assert.match(ko.text, /^\[언론\/사우디\] <b>제다 항구 폐쇄<\/b>\n<i>Port closed in Jeddah<\/i>\n<a href="https:\/\/a\.net\/1">a\.net<\/a> · 12\/26 14:00 현지 \(한국 20:00\)$/m)
+    assert.match(ko.text, /제목은 자동 번역 · <a href="https:\/\/mesafe\.ainus\.dev\/ko\/saudi-arabia">사우디 소식 전체 보기<\/a>$/)
+    assert.equal((ko.text.match(/<b>/g) || []).length, 2, '굵게 쓰는 것은 머리말과 번역 제목뿐이다')
     const [en] = alertsFor({ 1: { lang: 'en', levels: ['reported'], countries: ['SA'] } }, [rep('reported', 'Port closed in Jeddah')], ctx.siteUrl)
-    assert.match(en.text, /<a href="https:\/\/a\.net\/1">Port closed in Jeddah<\/a>/); assert.doesNotMatch(en.text, /<i>/)
+    assert.match(en.text, /^\[NEWS\/Saudi Arabia\] <b>Port closed in Jeddah<\/b>\n<a href="https:\/\/a\.net\/1">a\.net<\/a> · 12\/26 14:00 local$/m)
+    assert.doesNotMatch(en.text, /<i>/); assert.doesNotMatch(en.text, /제목은 자동 번역/); assert.doesNotMatch(en.text, /UTC/)
     const [fallback] = alertsFor({ 1: { lang: 'ko', levels: ['reported'], countries: ['SA'] } }, [rep('reported', 'Runway shut at Dammam airport')], ctx.siteUrl)
-    assert.match(fallback.text, /<a href="https:\/\/a\.net\/1">Runway shut at Dammam airport<\/a>/); assert.doesNotMatch(fallback.text, /<i>/)
+    assert.match(fallback.text, /^\[언론\/사우디\] <b>Runway shut at Dammam airport<\/b>\n<a href="https:\/\/a\.net\/1">a\.net<\/a>/m)
+    assert.doesNotMatch(fallback.text, /<i>/); assert.doesNotMatch(fallback.text, /제목은 자동 번역/, '번역이 없으면 자동 번역 안내를 붙이지 않는다')
     const r = handle(msg('/now'), { 7: { lang: 'ko', levels: ['reported'], countries: ['SA'] } }, { ...ctx, osint: snap({ reports: [rep('reported', 'Port closed in Jeddah')] }) })
     assert.match(r.calls[0].params.text, /^<b>📍 사우디아라비아 · 지금 소식<\/b>/)
-    assert.match(r.calls[0].params.text, /<a href="https:\/\/a\.net\/1">제다 항구 폐쇄<\/a>\n<i>Port closed in Jeddah<\/i>/)
+    assert.match(r.calls[0].params.text, /^\[언론\/사우디\] <b>제다 항구 폐쇄<\/b>\n<i>Port closed in Jeddah<\/i>/m)
+  } finally { setTranslator(null) }
+})
+
+test('원문 이탤릭은 80자에서 줄이고, 출처는 도메인 링크로, 시각은 현지와 한국 시각을 적는다', () => {
+  const long = 'Two women killed by falling shrapnel from intercepted Houthi missile near the airport in Riyadh on Saturday morning'
+  setTranslator({ getKo: t => (t === long ? '리야드 공항 부근에서 요격된 후티 미사일 파편으로 여성 두 명 숨져' : null) })
+  try {
+    const item = { ...rep('reported', long), source: 'arabnews.com', url: 'https://www.arabnews.com/node/123', state: true, at: Date.UTC(2026, 11, 26, 17, 59) }
+    const [m] = alertsFor({ 1: { lang: 'ko', levels: ['reported'], countries: ['SA'] } }, [item], ctx.siteUrl)
+    const ital = m.text.match(/<i>([^<]+)<\/i>/)[1]
+    assert.equal(Array.from(ital).length, 80); assert.ok(ital.endsWith('…'))
+    assert.match(m.text, /<a href="https:\/\/www\.arabnews\.com\/node\/123">arabnews\.com<\/a> · 국영 매체 · 12\/26 20:59 현지 \(한국 12\/27 02:59\)/)
+    assert.doesNotMatch(m.text.replace(/<a href="[^"]*">/g, ''), /arabnews\.com\/node/, '주소는 링크에만 두고 본문에 그대로 쓰지 않는다')
+    const [short] = alertsFor({ 1: { lang: 'en', levels: ['reported'], countries: ['SA'] } }, [{ ...rep('reported', 'Short headline'), at: Date.UTC(2026, 11, 26, 17, 59) }], ctx.siteUrl)
+    assert.match(short.text, /12\/26 20:59 local/)
+    const [od] = alertsFor({ 1: { lang: 'ko', levels: ['official'], countries: ['SA'] } }, [{ ...off(), at: Date.UTC(2026, 11, 26), dateOnly: true }], ctx.siteUrl)
+    assert.match(od.text, /· 12\/26$/m); assert.doesNotMatch(od.text, /현지|한국/)
   } finally { setTranslator(null) }
 })
 

@@ -4,8 +4,6 @@ const path = require('path')
 const axios = require('axios')
 const CONFIG = require('../data/telegram.json')
 const COUNTRIES = require('../data/countries.json')
-const CITIES = require('../data/cities.json')
-const STRIKE = require('../data/strikes.json')
 const { LABELS, isFresh, similar, words, esc, snapshot } = require('./osint')
 const { getKo } = require('./translate')
 
@@ -52,32 +50,48 @@ function whereOf(items, sub) {
   const names = countriesOf(items, sub)
   return names.length <= 3 ? names.join(', ') : sub.lang === 'ko' ? `${names.slice(0, 2).join(', ')} 외 ${names.length - 2}곳` : `${names.slice(0, 2).join(', ')} +${names.length - 2} more`
 }
-// 제목 앞에 붙일 첫 도시. 나라 이름과 같거나 너무 길면 뺀다
-function placeOf(i, lang, iso) {
-  const p = i.places?.[0]?.name
-  if (!p || COUNTRIES.some(c => c.name.en.toLowerCase() === p.toLowerCase() || c.name.ko === p)) return ''
-  if (lang === 'ko') return CITIES[iso]?.find(c => c.en.toLowerCase() === p.toLowerCase())?.ko || STRIKE.ko?.[p] || p
-  return p
+// 항목 배지에는 등급과 나라를 짧게 적는다. 예: [언론/사우디], [공식/사우디], [루머/이란]. 메시지 맨 위 머리말에는 나라 전체 이름이 그대로 남는다
+const SHORT = { ko: { SA: '사우디', AE: 'UAE', QA: '카타르', BH: '바레인', KW: '쿠웨이트', OM: '오만', JO: '요르단', IL: '이스라엘', LB: '레바논', SY: '시리아', IQ: '이라크', IR: '이란', YE: '예멘', EG: '이집트' } }
+const BADGE = { ko: { official: '공식', reported: '언론', rumor: '루머' }, en: { official: 'OFFICIAL', reported: 'NEWS', rumor: 'RUMOR' } }
+// 나라 시간대. 모르는 나라는 UTC 로 적는다
+const TZ = { SA: 'Asia/Riyadh', QA: 'Asia/Riyadh', BH: 'Asia/Riyadh', KW: 'Asia/Riyadh', IQ: 'Asia/Riyadh', YE: 'Asia/Riyadh', AE: 'Asia/Dubai', OM: 'Asia/Dubai', JO: 'Asia/Amman', SY: 'Asia/Amman', IL: 'Asia/Jerusalem', LB: 'Asia/Beirut', EG: 'Africa/Cairo', IR: 'Asia/Tehran', TR: 'Europe/Istanbul' }
+const KST = 'Asia/Seoul', CLIP_ORIG = 80
+const clock = (at, tz) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(at)).map(x => [x.type, x.value]))
+  return { date: `${p.month}/${p.day}`, time: `${p.hour}:${p.minute}` }
 }
-function line(i, lang) {
-  const when = i.at ? ` · ${new Date(i.at).toISOString().slice(0, i.dateOnly ? 10 : 16).replace('T', ' ')}${i.dateOnly ? '' : ' UTC'}` : ''
-  const isos = itemIsos(i), names = isos.slice(0, 2).map(iso => countryBy(iso).name[lang]), place = placeOf(i, lang, isos[0])
-  const parts = [...names, place, LABELS[lang][i.level]].filter(Boolean), badge = parts.join(' · ').length <= 44 ? parts : [...names, LABELS[lang][i.level]].filter(Boolean)
-  const ko = lang === 'ko' ? (i.titleKo || getKo(i.title)) : null, en = esc(String(i.title).slice(0, 200))
-  // /ko 로 받는 사람에게는 저장된 한국어 제목을 링크로, 원문 영어는 그 아래 작게 둔다
-  const title = ko && ko !== i.title ? `<a href="${esc(i.url)}">${esc(String(ko).slice(0, 200))}</a>\n<i>${en}</i>` : `<a href="${esc(i.url)}">${en}</a>`
-  return `<b>[${esc(badge.join(' · '))}]</b> ${title}\n${esc(i.source)}${i.state ? ` · ${LABELS[lang].state}` : ''}${when}`
+const clip = (s, n) => { const a = Array.from(String(s ?? '').trim()); return a.length > n ? `${a.slice(0, n - 1).join('').trimEnd()}…` : a.join('') }
+// 시간: 한국어는 현지 시각과 한국 시각(날짜가 다르면 날짜까지), 영어는 현지 시각. 날짜만 있는 자료는 MM/DD 만
+function whenOf(i, lang, iso) {
+  if (!i.at) return ''
+  const tz = TZ[iso] || 'UTC', L = clock(i.at, tz)
+  if (i.dateOnly) return ` · ${L.date}`
+  if (lang === 'ko') { const K = clock(i.at, KST); return ` · ${L.date} ${L.time} ${tz === 'UTC' ? 'UTC' : '현지'} (한국 ${K.date === L.date ? K.time : `${K.date} ${K.time}`})` }
+  return ` · ${L.date} ${L.time} ${tz === 'UTC' ? 'UTC' : 'local'}`
+}
+// 항목 한 건: [등급/나라] 굵은 제목, 번역이 있으면 원문을 한 줄 이탤릭으로 짧게, 출처 링크와 시각
+function line(i, sub) {
+  const { lang } = sub, isos = itemIsos(i), iso = isos.find(x => sub.countries?.includes(x)) || isos[0] || ''
+  const badge = [BADGE[lang][i.level], isos.slice(0, 2).map(x => (lang === 'ko' && SHORT.ko[x]) || countryBy(x).name[lang]).join('·')].filter(Boolean).join('/')
+  const orig = String(i.title ?? ''), ko = lang === 'ko' ? (i.titleKo || getKo(orig)) : null, korean = ko && ko !== orig ? ko : ''
+  const head = `<b>${esc(clip(korean || orig, 200))}</b>`, subline = korean ? `\n<i>${esc(clip(orig, CLIP_ORIG))}</i>` : ''
+  const src = `<a href="${esc(i.url)}">${esc(i.source)}</a>${i.state ? ` · ${esc(LABELS[lang].state)}` : ''}${whenOf(i, lang, iso)}`
+  return `[${esc(badge)}] ${head}${subline}\n${src}`
 }
 // 고른 나라 가운데 이 소식에 나온 나라의 페이지로 잇는다
 function pageLinks(items, sub, siteUrl) {
-  const isos = new Set(items.flatMap(i => (i.iso ? [i.iso] : i.isos)))
-  return COUNTRIES.filter(c => isos.has(c.iso) && sub.countries.includes(c.iso)).map(c => `<a href="${esc(siteUrl)}/${sub.lang}/${c.slug}">${c.name[sub.lang]}</a>`).join(' · ')
+  const isos = new Set(items.flatMap(itemIsos)), picked = COUNTRIES.filter(c => isos.has(c.iso) && sub.countries.includes(c.iso)), list = picked.length ? picked : COUNTRIES.filter(c => isos.has(c.iso))
+  return list.map(c => { const name = sub.lang === 'ko' ? `${SHORT.ko[c.iso] || c.name.ko} 소식 전체 보기` : `All ${c.name.en} news`; return `<a href="${esc(siteUrl)}/${sub.lang}/${c.slug}">${esc(name)}</a>` }).join(' · ')
 }
 function digest(items, sub, head, siteUrl) {
-  const { lang } = sub
-  const sorted = [...items].sort((a, b) => RANK.indexOf(b.level) - RANK.indexOf(a.level) || b.at - a.at), max = CONFIG.maxItemsPerMessage
+  const { lang } = sub, max = CONFIG.maxItemsPerMessage
+  const sorted = [...items].sort((a, b) => RANK.indexOf(b.level) - RANK.indexOf(a.level) || (b.at || 0) - (a.at || 0)), shown = sorted.slice(0, max)
+  // 둘 이상일 때만 머리말에 건수를 적는다. 예: 새 소식 2건 / 2 new
+  const heading = lang === 'ko' ? `${head}${items.length > 1 ? ` ${items.length}건` : ''}` : items.length > 1 ? `${items.length} ${head.toLowerCase()}` : head
   const more = sorted.length > max ? [`<a href="${esc(siteUrl)}/${lang}">${T[lang].more(sorted.length - max)}</a>`] : []
-  return [`<b>📍 ${esc([whereOf(items, sub), head].filter(Boolean).join(' · '))}</b>`, ...sorted.slice(0, max).map(i => line(i, lang)), ...more, `🗺 ${pageLinks(items, sub, siteUrl)}`].join('\n\n')
+  const translated = lang === 'ko' && shown.some(i => { const k = i.titleKo || getKo(String(i.title ?? '')); return k && k !== i.title })
+  const foot = `${translated ? '제목은 자동 번역 · ' : ''}${pageLinks(items, sub, siteUrl)}`
+  return [`<b>📍 ${esc([whereOf(items, sub), heading].filter(Boolean).join(' · '))}</b>`, ...shown.map(i => line(i, sub)), ...more, foot].join('\n\n')
 }
 
 function nowText(sub, { osint, now, siteUrl }) {

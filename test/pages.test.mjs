@@ -272,31 +272,60 @@ test('휴대폰에서는 길 찾기 버튼이 한 줄을 다 쓰고, 위쪽 버�
   assert.match(css, /\.fab-way:not\(\.on\)\{[^}]*opacity:0[^}]*visibility:hidden/) // 위쪽 길 찾기 버튼이 보이는 동안에는 길 찾기 원만 숨는다
   assert.doesNotMatch(css, /\.fab-tg[^{]*\{[^}]*visibility:hidden/) // 텔레그램 원은 커피 원처럼 늘 보인다
   assert.doesNotMatch(css, /\.fab-tg:not\(\.on\)/)
-  assert.match(css, /\.fab-tg\{background:#26a5e4;color:#fff\}/); assert.match(css, /\.fab-coffee\{background:#ffdd00;color:#14213a\}/)
+  assert.match(css, /\.fab-tg\{background:#26a5e4;color:#fff\}/); assert.match(css, /\.fab-tell\{background:#334e68;color:#fff\}/); assert.match(css, /\.fab-coffee\{background:#ffdd00;color:#14213a\}/)
   assert.match(css, /\.fab::after\{content:none!important\}/)
-  const order = ['fab-way', 'fab-tg', 'fab-coffee'].map(c => ko.indexOf(`class="fab ${c}`)); assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2])
-  for (const [h, lang, way, tg, coffee] of [[ko, 'ko', '갈 수 있는 길 찾기', '텔레그램 알림 구독', '커피 한 잔 보내기'], [en, 'en', 'Find a way out', 'Subscribe on Telegram', 'Buy me a coffee']]) {
+  assert.doesNotMatch(css, /\.fab-tell[^{]*\{[^}]*visibility:hidden/, '제보 원도 늘 보인다')
+  const order = ['fab-way', 'fab-tg', 'fab-tell', 'fab-coffee'].map(c => ko.indexOf(`class="fab ${c}`)); assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2] && order[2] < order[3])
+  for (const [h, lang, way, tg, tell, coffee] of [[ko, 'ko', '갈 수 있는 길 찾기', '텔레그램 알림 구독', '제보 · 제안하기', '커피 한 잔 보내기'], [en, 'en', 'Find a way out', 'Subscribe on Telegram', 'Tips & ideas', 'Buy me a coffee']]) {
     assert.match(h, new RegExp(`<a class="fab fab-way" data-ev="open_ways" href="/${lang}/ways" aria-label="${way}" title="${way}"`))
     assert.match(h, new RegExp(`<a class="fab fab-tg" data-ev="open_telegram" href="https://t\\.me/mesafe_bot" rel="noopener" aria-label="${tg}" title="${tg}"`))
+    const attr = s => s.replace(/&/g, '&amp;')
+    assert.match(h, new RegExp(`<a class="fab fab-tell" data-ev="open_tell" href="/${lang}/tell\\?p=/${lang}" aria-label="${attr(tell)}" title="${attr(tell)}"`))
     assert.match(h, new RegExp(`<a class="fab fab-coffee" data-ev="donate" href="https://buymeacoffee\\.com/ainus" rel="noopener" aria-label="${coffee}" title="${coffee}"`))
   }
   assert.match(ko, /w\('\.go \.main','\.fab-way'\)\}<\/script>/); assert.doesNotMatch(ko, /w\('\.go a\[data-ev="open_telegram"\]'/); assert.match(ko, /classList\.toggle\('on',!c\[0\]\.isIntersecting\)\)\.observe\(b\)/)
   assert.match(ko, /<a class="fab fab-tg" data-ev="open_telegram"/); assert.doesNotMatch(ko, /fab-tg on/) // 텔레그램 원은 on 없이도 늘 보인다
   const c = page({ botName: 'mesafe_bot' })
   assert.match(c, /<a class="fab fab-way" data-ev="open_ways" href="\/en\/ways\?from=SA"/); assert.match(c, /<a class="fab fab-tg" data-ev="open_telegram" href="https:\/\/t\.me\/mesafe_bot\?start=SA"/)
+  assert.match(c, /<a class="fab fab-tell" data-ev="open_tell" href="\/en\/tell\?p=\/en\/saudi-arabia" aria-label="Tips &amp; ideas"/)
   assert.doesNotMatch(renderIndex({ lang: 'ko', siteUrl: SITE, rows: {}, now: NOW, news: [], strikes: [] }), /<a class="fab fab-tg"/)
   const info = renderInfo({ lang: 'ko', key: 'about', siteUrl: SITE, botName: 'mesafe_bot' })
   assert.match(info, /<a class="fab fab-way on"/); assert.match(info, /<a class="fab fab-tg" data-ev="open_telegram"/); assert.doesNotMatch(info, /fab-tg on/)
+  assert.match(info, /<a class="fab fab-tell" data-ev="open_tell" href="\/ko\/tell\?p=\/ko\/about"/)
   const { renderWays } = createRequire(import.meta.url)('../server/lib/routes.js'), ways = renderWays({ lang: 'ko', siteUrl: SITE, legs: [], checkedAt: NOW, now: NOW, botName: 'mesafe_bot' })
   assert.doesNotMatch(ways, /<a class="fab fab-way"/); assert.match(ways, /<a class="fab fab-tg" data-ev="open_telegram"/); assert.match(ways, /<a class="fab fab-coffee"/)
-  // /map SPA: 같은 순서(길 찾기·텔레그램·커피)와 같은 모양의 원 세 개
+  assert.match(ways, /<a class="fab fab-tell" data-ev="open_tell" href="\/ko\/tell\?p=\/ko\/ways"/)
+  // /map SPA: 같은 순서(길 찾기·텔레그램·제보·커피)와 같은 모양의 원 네 개
   const spa = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'), spaCss = fs.readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
-  const mapOrder = ['fab fab-way', 'fab fab-tg', 'fab fab-coffee'].map(c => spa.indexOf(`class="${c}`)); assert.ok(mapOrder[0] > 0 && mapOrder[0] < mapOrder[1] && mapOrder[1] < mapOrder[2])
+  const mapOrder = ['fab fab-way', 'fab fab-tg', 'fab fab-tell', 'fab fab-coffee'].map(c => spa.indexOf(`class="${c}`)); assert.ok(mapOrder[0] > 0 && mapOrder[0] < mapOrder[1] && mapOrder[1] < mapOrder[2] && mapOrder[2] < mapOrder[3])
   assert.match(spa, /<a class="fab fab-tg" id="fab-tg" data-ev="open_telegram" href="https:\/\/t\.me\/mesafe_bot" rel="noopener" aria-label="텔레그램 알림 구독" title="텔레그램 알림 구독">/)
+  assert.match(spa, /<a class="fab fab-tell" id="fab-tell" data-ev="open_tell" href="\/ko\/tell\?p=\/map" aria-label="제보 · 제안하기" title="제보 · 제안하기">/)
   assert.match(spa, /<a class="fab fab-coffee" id="fab-coffee"/)
-  assert.match(spaCss, /\.fab-tg\{background:#26a5e4;color:#fff\}/); assert.match(spaCss, /\.fab-coffee\{background:#ffdd00;color:#14213a\}/)
-  assert.match(fs.readFileSync(new URL('../src/planes.js', import.meta.url), 'utf8'), /fabTg: '텔레그램 알림 구독'[\s\S]*fabTg: 'Subscribe on Telegram'/)
-  assert.match(fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), /\[fabTg, t\.fabTg\]/)
+  assert.match(spaCss, /\.fab-tg\{background:#26a5e4;color:#fff\}/); assert.match(spaCss, /\.fab-tell\{background:#334e68;color:#fff\}/); assert.match(spaCss, /\.fab-coffee\{background:#ffdd00;color:#14213a\}/)
+  assert.match(fs.readFileSync(new URL('../src/planes.js', import.meta.url), 'utf8'), /fabTg: '텔레그램 알림 구독'[\s\S]*fabTell: '제보 · 제안하기'[\s\S]*fabTg: 'Subscribe on Telegram'[\s\S]*fabTell: 'Tips & ideas'/)
+  assert.match(fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), /\[fabTg, t\.fabTg\], \[fabTell, t\.fabTell\]/)
+  assert.match(fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), /fabTell\.href = `\/\$\{lang\}\/tell\?p=\/map`/)
   const dist = new URL('../dist/index.html', import.meta.url)
-  if (fs.existsSync(dist)) { const d = fs.readFileSync(dist, 'utf8'); assert.match(d, /class="fab fab-tg"[^>]*data-ev="open_telegram"/); assert.match(d, /class="fab fab-coffee"/) }
+  if (fs.existsSync(dist)) { const d = fs.readFileSync(dist, 'utf8'); assert.match(d, /class="fab fab-tg"[^>]*data-ev="open_telegram"/); assert.match(d, /class="fab fab-tell"[^>]*data-ev="open_tell"/); assert.match(d, /class="fab fab-coffee"/) }
+})
+
+test('제보 · 제안하기 원과 바닥 글 링크가 모든 화면에 있고, 소개와 개인정보 안내도 같은 이름을 쓴다', () => {
+  const views = [renderIndex({ lang: 'ko', siteUrl: SITE, rows: {}, now: NOW, news: [], strikes: [] }), page({ lang: 'ko', osint: OS }), renderInfo({ lang: 'ko', key: 'about', siteUrl: SITE }), renderInfo({ lang: 'ko', key: 'privacy', siteUrl: SITE })]
+  for (const html of views) assert.equal((html.match(/class="fab fab-tell"/g) || []).length, 1, '모든 글 화면에 제보 원은 하나')
+  const ko = page({ lang: 'ko', osint: OS }), en = page({ lang: 'en', osint: OS })
+  assert.match(ko, /<a href="\/ko\/tell\?p=\/ko\/saudi-arabia">제보 · 제안하기<\/a>/)
+  assert.match(en, /<a href="\/en\/tell\?p=\/en\/saudi-arabia">Tips &amp; ideas<\/a>/)
+  assert.match(views[0], /<a href="\/ko\/tell\?p=\/ko">제보 · 제안하기<\/a>/)
+  assert.doesNotMatch(ko, /틀린 내용 알리기/); assert.doesNotMatch(en, /Report a mistake/)
+  for (const lang of ['ko', 'en']) {
+    const about = renderInfo({ lang, key: 'about', siteUrl: SITE }), privacy = renderInfo({ lang, key: 'privacy', siteUrl: SITE })
+    assert.match(about, new RegExp(`href="/${lang}/tell">${lang === 'ko' ? '제보 · 제안하기' : 'Tips &amp; ideas'}<\\/a>`))
+    assert.ok(privacy.includes('GitHub'), '공개 이슈로 올라간다는 안내는 그대로 둔다')
+  }
+  assert.match(renderInfo({ lang: 'ko', key: 'privacy', siteUrl: SITE }), /<h2>제보 · 제안하기<\/h2>/)
+  assert.match(renderInfo({ lang: 'en', key: 'privacy', siteUrl: SITE }), /<h2>Tips and ideas<\/h2>/)
+  const css = ko.match(/<style>([\s\S]*?)<\/style>/)[1]
+  assert.match(css, /footer\{padding-bottom:calc\(260px \+ env\(safe-area-inset-bottom\)\)\}/)
+  assert.match(css, /\.save button\{[^}]*min-height:48px\}/); assert.match(css, /\.save button\[hidden\]\{display:none\}/)
+  assert.match(css, /\.tell button:disabled\{opacity:\.65\}/)
 })

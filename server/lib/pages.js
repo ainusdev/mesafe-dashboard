@@ -36,7 +36,7 @@ const T = {
     airports: 'Airports', airportNote: h => `From the last ${h} hours. An airport with no confirmed flight is not necessarily closed. Check with your airline before you travel.`, portSeen: (rel, n) => `A flight left ${rel}, ${n} ${n === 1 ? 'destination' : 'destinations'}`, portNone: 'No departing flight confirmed', portStale: 'Not confirmed. We have not received flight data recently.',
     official: 'Official travel advice', links: [['US Department of State', 'https://travel.state.gov/'], ['UK foreign travel advice', 'https://www.gov.uk/foreign-travel-advice']],
     board: 'Status board for big screens', map: 'Aircraft map', ways: 'Find a way out', all: 'All countries', index: 'Middle East safety by country', indexDesc: 'Satellite heat spots, airports and official travel advice for 14 Middle East countries.', tg: 'Telegram alerts', tgSub: 'Subscribe on Telegram', coffee: 'Buy me a coffee', support: 'This site is free. Its maker pays for the server and the domain. If it helped you, you can chip in.',
-    share: 'Share', copied: 'Copied', about: 'About', privacy: 'Privacy', contact: 'Report a mistake', source: 'Source code',
+    share: 'Share', copied: 'Copied', about: 'About', privacy: 'Privacy', contact: 'Tips & ideas', source: 'Source code',
     stamp: d => `${d.toISOString().slice(5, 10).replace('-', '/')} ${d.toISOString().slice(11, 13)}:00 UTC`, ogCountry: n => `${n} safety status & airport routes | MESAFE`,
     counts: (a, b, c) => `Last 24 hours: ${a} news reports, ${b} rumors (unconfirmed), ${c} heat spots`, other: '한국어',
     cols: ['Country', 'US advice', 'News reports', 'Rumors', 'Heat spots'], unk: 'not confirmed', noteOne: 'The level is from the US State Department. Your own government may advise differently.',
@@ -56,7 +56,7 @@ const T = {
     airports: '공항', airportNote: h => `최근 ${h}시간 자료입니다. 확인하지 못했다고 공항이 닫힌 것은 아닙니다. 타기 전에 항공사에 확인하세요.`, portSeen: (rel, n) => `${rel} 비행 확인, 도착지 ${n}곳`, portNone: '뜬 비행기를 확인하지 못했습니다', portStale: '확인 안 됨. 항공 자료를 최근에 받지 못했습니다.',
     official: '공식 안전 정보', links: [['외교부 해외안전여행', 'https://www.0404.go.kr/'], ['영사안전콜센터(24시간) +82-2-3210-0404', 'tel:+82-2-3210-0404']],
     board: '큰 화면 현황판', map: '비행기 지도', ways: '갈 수 있는 길 찾기', all: '모든 나라', index: '중동 나라별 상황', indexDesc: '중동 14개 나라의 위성 열점, 공항, 공식 안전 정보를 모았습니다.', tg: '텔레그램 알림', tgSub: '텔레그램 알림 구독', coffee: '커피 한 잔 보내기', support: 'MESAFE는 무료입니다. 서버와 도메인 비용은 만든 사람이 냅니다. 도움이 됐다면 커피 한 잔으로 응원해 주세요.',
-    share: '공유하기', copied: '복사했어요', about: '소개', privacy: '개인정보 안내', contact: '틀린 내용 알리기', source: '소스 코드',
+    share: '공유하기', copied: '복사했어요', about: '소개', privacy: '개인정보 안내', contact: '제보 · 제안하기', source: '소스 코드',
     stamp: d => { const k = new Date(d.getTime() + 9 * HOUR).toISOString(); return `${k.slice(5, 10).replace('-', '/')} ${k.slice(11, 13)}시 한국시간` }, ogCountry: n => `${n} 현재 안전 상황·공항 안내 | MESAFE`,
     counts: (a, b, c) => `최근 24시간: 언론 보도 ${a}, 루머 ${b}(미확인), 위성 열점 ${c}`, other: 'English',
     cols: ['나라', '미국 정부 안내', '언론 보도', '루머', '열점'], unk: '확인 안 됨', noteOne: '단계는 미국 국무부 기준입니다. 한국 외교부 경보와 다를 수 있습니다.',
@@ -105,14 +105,16 @@ me.onchange=()=>{try{localStorage.mesafeMe=me.value}catch{}show();move()};show()
 const FAB_ICON = {
   way: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 8.5-2 4.5-4.5 2 2-4.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   tg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9.8 18.6l.3-4.2 7.7-6.9c.3-.3-.1-.5-.5-.2L7.7 13.3l-4.1-1.3c-.9-.3-.9-.9.2-1.3l16-6.2c.7-.3 1.4.2 1.2 1.3l-2.7 12.8c-.2.9-.7 1.1-1.5.7L12.6 16.3l-2 1.9c-.2.2-.4.4-.8.4z"/><circle cx="18.6" cy="5.4" r="2.7" fill="#fff" stroke="#26a5e4" stroke-width="1.6"/></svg>',
+  tell: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.8 7 8.2 6.2L20.2 7"/></svg>',
 }
 const FAB_WATCH = `<script>{const w=(s,f)=>{const b=document.querySelector(s),e=document.querySelector(f);if(!b||!e)return;window.IntersectionObserver?new IntersectionObserver(c=>e.classList.toggle('on',!c[0].isIntersecting)).observe(b):e.classList.add('on')};w('.go .main','.fab-way')}</script>`
-// way: 'watch' 위쪽 버튼이 화면 밖으로 나가면 보임, 'show' 늘 보임, '' 넣지 않음. 텔레그램과 커피는 늘 보인다
-function fabStack(lang, t, { botName = '', iso = '', way = 'show' } = {}) {
+// way: 'watch' 위쪽 버튼이 화면 밖으로 나가면 보임, 'show' 늘 보임, '' 넣지 않음. 텔레그램과 제보와 커피는 늘 보인다. /tell 화면에서는 제보 원을 넣지 않는다
+function fabStack(lang, t, { botName = '', iso = '', way = 'show', path = '' } = {}) {
   const a = (cls, ev, href, label, icon, rel = '') => `<a class="fab ${cls}" data-ev="${ev}" href="${esc(href)}"${rel} aria-label="${esc(label)}" title="${esc(label)}">${icon}</a>`
   const out = []
   if (way) out.push(a(`fab-way${way === 'show' ? ' on' : ''}`, 'open_ways', `/${lang}/ways${iso ? `?from=${esc(iso)}` : ''}`, t.ways, FAB_ICON.way))
   if (botName) out.push(a('fab-tg', 'open_telegram', `https://t.me/${esc(botName)}${iso ? `?start=${esc(iso)}` : ''}`, t.tgSub, FAB_ICON.tg, ' rel="noopener"'))
+  if (!/^\/tell(\/|$)/.test(path)) out.push(a('fab-tell', 'open_tell', `/${lang}/tell?p=/${lang}${path}`, t.contact, FAB_ICON.tell))
   out.push(a('fab-coffee', 'donate', SITE.coffeeUrl, t.coffee, CUP, ' rel="noopener"'))
   return `<div class="fabs">${out.join('')}</div>${way === 'watch' ? FAB_WATCH : ''}`
 }
@@ -152,9 +154,9 @@ ${jsonLd && !secret ? `<script type="application/ld+json">${JSON.stringify(jsonL
 ${alarm}${hero ? `<header class="hero${hero.small ? ' small' : ''}"><div class="over"><div class="top">${bar}<h1>${esc(hero.title)}</h1>${hero.line ? `<div class="line">${hero.line}</div>` : ''}</div></div>${hero.map}</header>` : `<header class="top">${bar}</header>`}
 <main${hero ? '' : ' class="text"'}>${body}</main>
 ${ADS.box(kind, lang)}<footer><p>${t.support}</p><p><a class="give" data-ev="donate" href="${esc(SITE.coffeeUrl)}" rel="noopener">${t.coffee}</a></p>
-<p><a href="/${lang}/about">${t.about}</a><a href="/${lang}/privacy">${t.privacy}</a><a href="/${lang}/tell?p=/${lang}${path}">${t.contact}</a><a href="${esc(SITE.sourceUrl)}" rel="noopener">${t.source}</a></p></footer>
+<p><a href="/${lang}/about">${t.about}</a><a href="/${lang}/privacy">${t.privacy}</a><a href="/${lang}/tell?p=/${lang}${path}">${esc(t.contact)}</a><a href="${esc(SITE.sourceUrl)}" rel="noopener">${t.source}</a></p></footer>
 ${summary ? `<pre id="sum" hidden>${esc(summary)}</pre>` : ''}
-${fabStack(lang, t, fabs)}
+${fabStack(lang, t, { ...fabs, path })}
 ${secret ? '' : LIVE}${secret ? '' : ANALYTICS}${LIVE_PING}</body></html>`
 }
 

@@ -1,4 +1,4 @@
-// 틀린 내용 알리기 — 이름도 이메일도 없이 글만 받는다
+// 제보 · 제안하기 — 이름도 이메일도 없이 글만 받는다
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -18,10 +18,54 @@ test('글만 적으면 저장되고, 누구인지는 묻지도 적지도 않는�
   const f = await open()
   try {
     const page = await (await f.get('/ko/tell?p=/ko/yemen')).text()
-    assert.match(page, /<textarea[^>]*name="text"/); assert.match(page, /value="\/ko\/yemen"/); assert.match(page, /이름이나 연락처는 받지 않습니다/); assert.match(page, /누구나 볼 수 있/); assert.doesNotMatch(page, /type="(email|tel)"|name="name"/)
+    assert.match(page, /<title>제보 · 제안하기 \| MESAFE<\/title>/); assert.match(page, /<h1>제보 · 제안하기<\/h1>/)
+    assert.match(page, /이메일 없이 바로 전달됩니다\./); assert.match(page, /공개 이슈로 올라가니/); assert.match(page, /<label for="text">무엇을 알려 주시겠어요\?<\/label>/)
+    assert.match(page, /<textarea[^>]*name="text"/); assert.match(page, /value="\/ko\/yemen"/); assert.doesNotMatch(page, /틀린 내용 알리기/)
+    assert.doesNotMatch(page, /type="(email|tel)"|name="name"/)
+    const en = await (await f.get('/en/tell')).text()
+    assert.match(en, /<title>Tips &amp; ideas \| MESAFE<\/title>/); assert.match(en, /no email needed/i); assert.match(en, /<label for="text">What would you like to share\?<\/label>/)
     const r = await f.send({ text: ' 예멘 핀 위치가 틀렸어요 <b> ', page: '/ko/yemen' }); assert.equal(r.status, 200); assert.match(r.url, /\/ko\/tell\/[\w-]{16,}$/); assert.match(await r.text(), /고맙습니다/)
     const [row] = f.rows(); assert.deepEqual(Object.keys(row).sort(), ['at', 'id', 'page', 'text']); assert.equal(row.text, '예멘 핀 위치가 틀렸어요 <b>'); assert.doesNotMatch(fs.readFileSync(f.file, 'utf8'), /203\.0/)
     assert.equal(f.told.length, 1, '이슈 등록이 안 돼도 저장은 된다'); assert.equal(fs.statSync(f.file).mode & 0o077, 0, '남이 읽을 수 없게 저장한다')
+  } finally { f.close() }
+})
+test('보내기 단추는 첫 제출에 잠가서 두 번 눌러도 한 번만 보내게 한다', async () => {
+  const f = await open()
+  try {
+    const ko = await (await f.get('/ko/tell')).text(), en = await (await f.get('/en/tell')).text()
+    assert.match(ko, /<form class="tell" method="post" action="\/ko\/tell" onsubmit="const b=this\.querySelector\('button\[type=submit\]'\);if\(b\)\{b\.disabled=true;b\.textContent='보내는 중…'\}">/)
+    assert.match(en, /onsubmit="const b=this\.querySelector\('button\[type=submit\]'\);if\(b\)\{b\.disabled=true;b\.textContent='Sending…'\}">/)
+    const code = ko.match(/onsubmit="([^"]+)"/)[1], btn = { disabled: false, textContent: '보내기' }
+    new Function(code).call({ querySelector: () => btn })
+    assert.equal(btn.disabled, true); assert.equal(btn.textContent, '보내는 중…')
+  } finally { f.close() }
+})
+test('결과 화면은 저장을 강요하지 않고, 한 번에 주소를 복사하거나 공유 시트로 저장하게 한다', async () => {
+  const f = await open({ tell: async () => 7, read: async () => [issue('open'), []] })
+  try {
+    const r = await f.send({ text: '예멘 핀 위치가 틀렸어요' }), html = await r.text()
+    assert.match(html, /이 브라우저에서는 다시 들어오면 결과를 자동으로 볼 수 있어요\. 다른 기기에서도 확인하고 싶을 때만 아래 버튼으로 주소를 저장해 두세요\./)
+    assert.doesNotMatch(html, /이 주소를 저장해 두면|볼 수 없습니다|저장해야/)
+    assert.match(html, /<button type="button" id="copy" data-done="복사했어요!">주소 복사하기<\/button>/)
+    assert.match(html, /<button type="button" id="share" hidden>공유 · 메모에 저장<\/button>/)
+    const js = html.match(/<script>(\(function\(\)\{var u=location\.href[\s\S]*?)<\/script>/)[1], href = 'https://mesafe.ainus.dev/ko/tell/abcdefghij0123456789'
+    const docOf = (copy, share) => ({ title: '고맙습니다 | MESAFE', getElementById: id => (id === 'copy' ? copy : share), createElement: () => ({ setAttribute() {}, style: {}, select() {}, remove() {} }), body: { appendChild() {} }, execCommand: () => false })
+    const copied = [], copy = { dataset: { done: '복사했어요!' }, textContent: '주소 복사하기' }, share = { hidden: true }
+    new Function('document', 'navigator', 'location', js)(docOf(copy, share), { clipboard: { writeText: t => { copied.push(t); return Promise.resolve() } } }, { href })
+    assert.equal(share.hidden, true, '공유를 못 하면 공유 단추는 숨긴다')
+    copy.onclick(); await tick()
+    assert.deepEqual(copied, [href]); assert.equal(copy.textContent, '복사했어요!')
+    const shared = [], copy2 = { dataset: { done: '복사했어요!' }, textContent: '주소 복사하기' }, share2 = { hidden: true }
+    new Function('document', 'navigator', 'location', js)(docOf(copy2, share2), { share: d => { shared.push(d); return Promise.resolve() } }, { href })
+    assert.equal(share2.hidden, false); share2.onclick()
+    assert.deepEqual(shared, [{ title: '고맙습니다 | MESAFE', url: href }])
+    const made = [], fbCopy = { dataset: { done: '복사했어요!' }, textContent: '주소 복사하기' }, fbShare = { hidden: true }
+    const fbDoc = { ...docOf(fbCopy, fbShare), createElement: () => { const a = { value: '', setAttribute() {}, style: {}, select() {}, remove() { made.removed = true } }; made.push(a); return a }, execCommand: () => true }
+    new Function('document', 'navigator', 'location', js)(fbDoc, {}, { href })
+    fbCopy.onclick()
+    assert.equal(fbCopy.textContent, '복사했어요!'); assert.equal(made.length, 1); assert.equal(made[0].value, href); assert.ok(made.removed)
+    const en = await (await f.get(new URL(r.url).pathname.replace('/ko/', '/en/'))).text()
+    assert.match(en, /This browser will remember the result when you come back\./); assert.match(en, /id="copy" data-done="Copied!">Copy address<\/button>/); assert.match(en, /id="share" hidden>Share or save to Notes<\/button>/)
   } finally { f.close() }
 })
 test('빈 글, 자동으로 채운 글, 다른 사이트에서 보낸 글, 너무 잦은 글은 저장하지 않는다', async () => {
@@ -78,12 +122,14 @@ test('제보 화면은 커피 원과 함께 텔레그램 원도 떠 있고, 봇 
   const f = await open({ getBotName: () => name })
   try {
     const off = await (await f.get('/ko/tell')).text()
-    assert.match(off, /<a class="fab fab-coffee"/); assert.doesNotMatch(off, /fab fab-tg/)
+    assert.match(off, /<a class="fab fab-coffee"/); assert.doesNotMatch(off, /fab fab-tg/); assert.doesNotMatch(off, /fab fab-tell/, '이미 제보하는 화면에는 제보 원을 띄우지 않는다')
     name = 'mesafe_bot'
     const on = await (await f.get('/en/tell')).text()
     assert.match(on, /<a class="fab fab-tg" data-ev="open_telegram" href="https:\/\/t\.me\/mesafe_bot" rel="noopener" aria-label="Subscribe on Telegram"/)
-    assert.match(on, /<a class="fab fab-coffee"/)
+    assert.match(on, /<a class="fab fab-coffee"/); assert.doesNotMatch(on, /fab fab-tell/)
     assert.equal((on.match(/data-ev="open_telegram"/g) || []).length, 1)
+    const sent = await (await f.send({ text: '제보 화면 확인' })).text()
+    assert.match(sent, /fab fab-coffee/); assert.doesNotMatch(sent, /fab fab-tell/, '결과 화면에도 제보 원은 없다')
   } finally { f.close() }
 })
 const tick = (ms = 20) => new Promise(r => setTimeout(r, ms))
