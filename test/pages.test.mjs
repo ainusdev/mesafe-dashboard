@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 // 검색용 나라별 페이지
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -167,10 +168,12 @@ test('나라 화면의 빨간 띠에는 그 나라 공격 보도만 흐른다', 
 
 test('글자 링크는 늘 밑줄이 있고, 밖으로 나가는 링크에는 표시가 붙는다', () => {
   const css = page({}).match(/<style>([\s\S]*?)<\/style>/)[1]
-  for (const s of [/\.news q\{text-decoration:underline/, /\.rows strong\{text-decoration:underline/, /a\[href\^="http"\]::after\{[^}]*mask:url/, /\.news a\[href\^="http"\] q::after\{[^}]*mask:url/]) assert.match(css, s)
+  for (const s of [/\.news q\{text-decoration:underline/, /\.rows strong\{text-decoration:underline/, /a\[href\^="http"\]::after\{[^}]*background:var\(--out\)/, /\.news a\[href\^="http"\] q::after\{[^}]*background:var\(--out\)/]) assert.match(css, s)
   assert.doesNotMatch(css, /\.go a\{[^}]*text-decoration:none/)
 })
 test('흐르는 띠는 누구나 멈출 수 있고, 영사콜센터 전화는 손가락으로 누를 만큼 크다', () => {
   const hit = { name: 'Riyadh', kind: 'land', coords: [46.7, 24.7], title: 'x', url: 'https://a.net/1', source: 'a.net', at: NOW - 60_000 }, html = page({ lang: 'ko', osint: { ...OS, reportsAt: NOW, strikes: [hit] } })
   assert.match(html, /<input type="checkbox" id="hold" aria-label="흐름 멈추기">/); assert.match(html, /#hold:checked[^{]*\{[^}]*animation-play-state:paused/); assert.match(html, /class="call" href="tel:/)
 })
+
+test('바깥 링크 표시는 사파리에서 상자로 보이던 마스크를 쓰지 않는다', () => { const css = readFileSync(new URL('../server/lib/page.css', import.meta.url), 'utf8'); assert.doesNotMatch(css, /mask:/); assert.equal((css.match(/--out:url/g) || []).length, 3, '밝은 화면, 어두운 화면, 사진 위') })

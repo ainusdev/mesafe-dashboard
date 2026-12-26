@@ -89,3 +89,8 @@ test('길은 경유 횟수로 적고, 육로로 시작하면 육로라고 적는
   assert.match(show(), /경유 2회<\/em><h3>아랍에미리트로/); assert.match(show({ legs: [leg('DXB', 'HKG'), leg('HKG', 'ICN')] }), /육로 \+ 경유 1회<\/em><h3>아랍에미리트로/); assert.match(show({ legs: [leg('DXB', 'ICN')] }), /육로 \+ 직항<\/em>/)
   assert.match(show({ legs: [leg('JED', 'AUH'), leg('DXB', 'ICN')] }), /아부다비에서 두바이까지는 따로 이동해야 합니다/, '내린 곳과 다음 비행기가 뜨는 곳이 다르면 알린다')
 })
+test('아무것도 안 골랐을 때도 이웃 나라를 거쳐 한국에 가는 나라까지 경유 횟수로 보여 준다', () => {
+  const html = show({ from: '', to: '' }); assert.match(html, /<dt>경유 1회<\/dt><dd class="go"><a href="\/ko\/ways\?from=AE&amp;to=KR">/); assert.match(html, /<dt>경유 2회<\/dt><dd class="go">(?:<a [^>]*>[^<]*<\/a>)*<a href="\/ko\/ways\?from=SA&amp;to=KR">/)
+})
+test('뒤로 가면 고르기 전 모습으로 돌려놓는다', () => assert.match(show(), /pageshow[^]*persisted/))
+test('기억해 둔 나라가 있으면 이름만 채우지 않고 그 나라 결과로 간다', () => { const js = show({ from: '', to: '' }).match(/<script>\{const \$[^]*?<\/script>/)[0]; assert.match(js, /localStorage\.mesafeMe[^]*location\.replace\(/) })
