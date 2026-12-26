@@ -153,3 +153,14 @@ test('나라 화면은 그 나라 공항에서 언제 비행기가 떴는지 보
   assert.match(html, /리야드.*RUH.*1분 전.*2곳/s); assert.match(html, /제다.*확인하지 못했습니다/s); assert.doesNotMatch(html, /class="hit /); assert.match(html, /공격이 없었다는 뜻은 아닙니다/)
   assert.match(page({ lang: 'ko', legs: [], legsAt: null, osint }), /항공 자료를 최근에 받지 못했습니다/)
 })
+test('공격 보도는 맨 위 빨간 띠로 흐르고, 어디와 언제를 적고, 보도가 없거나 오래되면 띠를 두지 않는다', () => {
+  const base = { lang: 'ko', siteUrl: SITE, rows: {}, now: NOW, news: [] }, hit = { name: 'Gaza', kind: 'land', coords: [34.4, 31.5], title: 'Strikes <x> hit', url: 'https://a.net/1', source: 'a.net', at: NOW - 60_000, count: 1 }
+  const html = renderIndex({ ...base, strikes: [hit] }), bar = html.slice(html.indexOf('class="alarm"'), html.indexOf('<header'))
+  assert.ok(html.indexOf('class="alarm"') > 0 && html.indexOf('class="alarm"') < html.indexOf('<header')); assert.match(bar, /공격 보도/); assert.match(bar, /가자/); assert.match(bar, /1분 전/); assert.match(bar, /Strikes &lt;x&gt; hit/)
+  assert.equal((bar.match(/aria-hidden="true"/g) || []).length, 1, '이어 흐르게 한 번 더 적은 것은 읽어 주지 않는다'); assert.match(html, /prefers-reduced-motion/); assert.match(html, /id="hits"/)
+  for (const strikes of [[], null]) assert.doesNotMatch(renderIndex({ ...base, strikes }), /class="alarm"/)
+})
+test('나라 화면의 빨간 띠에는 그 나라 공격 보도만 흐른다', () => {
+  const hit = (name, coords) => ({ name, coords, kind: 'land', url: 'https://a.net/1', title: 'x', source: 'a.net', at: NOW - 60_000 }), osint = strikes => ({ ...OS, reportsAt: NOW, strikes })
+  assert.match(page({ lang: 'ko', osint: osint([hit('Riyadh', [46.7, 24.7])]) }), /class="alarm"[\s\S]*리야드/); assert.doesNotMatch(page({ lang: 'ko', osint: osint([hit('Damascus', [36.3, 33.5])]) }), /class="alarm"/)
+})

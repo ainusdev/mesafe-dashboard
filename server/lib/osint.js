@@ -204,4 +204,4 @@ async function fetchReports() {
 }
 const osintFor = iso => ({ official: state.official.filter(i => i.iso === iso), reports: forCountry(state.reports, iso), strikes: state.strikes, officialAt: state.officialAt, reportsAt: state.reportsAt })
 
-module.exports = { parseGkg, unzipFirst, fileTimes, LABELS: T, isFresh, similar, words, esc, snapshot: () => state, labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, newsList, strikeIn, strikesOf, strikeName, fetchOfficial, fetchReports, osintFor }
+module.exports = { parseGkg, unzipFirst, fileTimes, LABELS: T, ago, isFresh, similar, words, esc, snapshot: () => state, labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, newsList, strikeIn, strikesOf, strikeName, fetchOfficial, fetchReports, osintFor }

@@ -5,7 +5,7 @@ const ZONES = require('../data/timezones.json')
 const INFO = require('./info')
 const fs = require('fs')
 const path = require('path')
-const { renderOsint, newsList, strikeName, isFresh } = require('./osint')
+const { renderOsint, newsList, strikeName, isFresh, ago, LABELS: osintText } = require('./osint')
 const { HOME, viewOf, renderMap } = require('./map')
 const CITIES = require('../data/cities.json')
 const ROUTES = require('../data/routes.json')
@@ -34,7 +34,7 @@ const T = {
     stamp: d => `${d.toISOString().slice(5, 10).replace('-', '/')} ${d.toISOString().slice(11, 13)}:00 UTC`, live: (n, a, b, s) => `${n}: ${a} news reports, ${b} rumors (${s})`,
     counts: (a, b, c) => `Last 24 hours: ${a} news reports, ${b} rumors (unconfirmed), ${c} heat spots`, other: '한국어',
     cols: ['Country', 'US advice', 'News reports', 'Rumors', 'Heat spots'], unk: 'not confirmed', noteOne: 'The level is from the US State Department. Your own government may advise differently.',
-    hitsH: 'Where attacks were reported', hitsNote: 'Red circles are cities that news outlets named in attack reports in the last 24 hours. We do not know the exact spot, and we have not checked the reports ourselves.', hitsStopped: 'A white circle means the attack was reported as intercepted.', hitsNone: 'We found no news headline in the last 24 hours that names an attacked city. That does not mean there were no attacks.', hitsUnknown: 'Attack reports: not confirmed. The news feed has not answered recently.',
+    alarm: 'Attacks reported', hitsH: 'Where attacks were reported', hitsNote: 'Red circles are cities that news outlets named in attack reports in the last 24 hours. We do not know the exact spot, and we have not checked the reports ourselves.', hitsStopped: 'A white circle means the attack was reported as intercepted.', hitsNone: 'We found no news headline in the last 24 hours that names an attacked city. That does not mean there were no attacks.', hitsUnknown: 'Attack reports: not confirmed. The news feed has not answered recently.',
     step: (n, words) => words, fresh: 'Latest reports', freshUnknown: 'Latest reports: not confirmed. The news feed has not answered recently.', freshNone: 'No new reports in the last 24 hours.', byCountry: 'By country', rep: n => `News <b>${n}</b>`, rum: n => `Rumors ${n}`,
   },
   ko: {
@@ -54,7 +54,7 @@ const T = {
     stamp: d => { const k = new Date(d.getTime() + 9 * HOUR).toISOString(); return `${k.slice(5, 10).replace('-', '/')} ${k.slice(11, 13)}시 한국시간` }, live: (n, a, b, s) => `${n}: 언론 보도 ${a}건, 루머 ${b}건 (${s})`,
     counts: (a, b, c) => `최근 24시간: 언론 보도 ${a}, 루머 ${b}(미확인), 위성 열점 ${c}`, other: 'English',
     cols: ['나라', '미국 정부 안내', '언론 보도', '루머', '열점'], unk: '확인 안 됨', noteOne: '단계는 미국 국무부 기준입니다. 한국 외교부 경보와 다를 수 있습니다.',
-    hitsH: '공격이 보도된 곳', hitsNote: '붉은 원은 최근 24시간 동안 언론이 공격을 보도한 도시입니다. 정확한 지점은 모릅니다. 저희가 직접 확인한 것도 아닙니다.', hitsStopped: '흰 원은 막아 냈다고 보도된 곳입니다.', hitsNone: '최근 24시간 뉴스 제목에서 공격받은 도시 이름을 찾지 못했습니다. 공격이 없었다는 뜻은 아닙니다.', hitsUnknown: '공격 보도: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.',
+    alarm: '공격 보도', hitsH: '공격이 보도된 곳', hitsNote: '붉은 원은 최근 24시간 동안 언론이 공격을 보도한 도시입니다. 정확한 지점은 모릅니다. 저희가 직접 확인한 것도 아닙니다.', hitsStopped: '흰 원은 막아 냈다고 보도된 곳입니다.', hitsNone: '최근 24시간 뉴스 제목에서 공격받은 도시 이름을 찾지 못했습니다. 공격이 없었다는 뜻은 아닙니다.', hitsUnknown: '공격 보도: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.',
     step: (n, words) => `${n}단계 ${{ 1: '일반 주의', 2: '주의 강화', 3: '여행 재고', 4: '여행 금지' }[n] || words}`, fresh: '새로 들어온 보도', freshUnknown: '새 보도: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.', freshNone: '최근 24시간 동안 새 보도가 없습니다.', byCountry: '나라별', rep: n => `보도 <b>${n}</b>`, rum: n => `루머 ${n}`,
   },
 }
@@ -97,7 +97,7 @@ me.onchange=()=>{try{localStorage.mesafeMe=me.value}catch{}show();move()};show()
 
 // secret: 보낸 사람만 아는 화면. 검색과 방문 집계에 주소를 넘기지 않는다.
 // hero: 지도와 그 위의 제목. 없으면 글만 있는 화면이다. summary: 공유하기를 눌렀을 때 나누는 글
-function layout({ lang, path, title, ogTitle = title, desc, siteUrl, body, hero, summary, secret }) {
+function layout({ lang, path, title, ogTitle = title, desc, siteUrl, body, hero, summary, secret, alarm = '' }) {
   const t = T[lang], other = LANGS.find(l => l !== lang), url = `${siteUrl}/${lang}${path}`
   const bar = `<div class="bar"><a class="name" href="/${lang}">MESAFE</a>${summary ? `<button data-ev="share" data-done="${t.copied}">${t.share}</button>` : ''}<a href="/${other}${path}" hreflang="${other}">${t.other}</a></div>`
   return `<!doctype html>
@@ -108,7 +108,7 @@ ${LANGS.map(l => `<link rel="alternate" hreflang="${l}" href="${siteUrl}/${l}${p
 <link rel="alternate" hreflang="x-default" href="${siteUrl}/en${path}">
 <meta property="og:type" content="website"><meta property="og:title" content="${esc(ogTitle)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${siteUrl}/og-image.png">`}
 <style>${CSS}</style></head><body>
-${hero ? `<header class="hero${hero.small ? ' small' : ''}"><div class="over"><div class="top">${bar}<h1>${esc(hero.title)}</h1>${hero.line ? `<div class="line">${hero.line}</div>` : ''}</div></div>${hero.map}</header>` : `<header class="top">${bar}</header>`}
+${alarm}${hero ? `<header class="hero${hero.small ? ' small' : ''}"><div class="over"><div class="top">${bar}<h1>${esc(hero.title)}</h1>${hero.line ? `<div class="line">${hero.line}</div>` : ''}</div></div>${hero.map}</header>` : `<header class="top">${bar}</header>`}
 <main${hero ? '' : ' class="text"'}>${body}</main>
 <footer><p>${t.support}</p><p><a class="give" data-ev="donate" href="${esc(SITE.coffeeUrl)}" rel="noopener">${t.coffee}</a></p>
 <p><a href="/${lang}/about">${t.about}</a><a href="/${lang}/privacy">${t.privacy}</a><a href="/${lang}/tell?p=/${lang}${path}">${t.contact}</a><a href="${esc(SITE.sourceUrl)}" rel="noopener">${t.source}</a></p></footer>
@@ -134,14 +134,14 @@ function renderCountry({ country, lang, fires, airports, checkedAt, now, siteUrl
   const heard = osint && isFresh('reports', osint.reportsAt, now), strikes = heard ? (osint.strikes || []).filter(s => belongs(s.coords, country)) : []
   const hero = { small: true, title: name, line: stepText(t, sum?.advice).replace(/class="s s\d"/, 'class="s"'), map: renderMap({ view: viewOf(country), lang, now, countries: COUNTRIES, strikes, cities: townsOf(country, lang) }) }
   const body = `<p class="note">${t.noteOne} ${t.warn}</p>
-<p class="go"><a data-ev="open_ways" href="/${lang}/ways?from=${country.iso}">${t.ways}</a>${tgButton(t, botName, country.iso)}</p>
+<p class="go"><a class="main" data-ev="open_ways" href="/${lang}/ways?from=${country.iso}">${t.ways}</a>${tgButton(t, botName, country.iso)}</p>
 ${ports}
-${osint ? `<h2>${t.hitsH}</h2>${!heard ? `<p>${t.hitsUnknown}</p>` : strikes.length ? `<p class="note">${pinNote(t, strikes)}</p>${newsList(strikes, { lang, now, head: s => strikeName(s, lang) })}` : `<p>${t.hitsNone}</p>`}${renderOsint({ ...osint, lang, now })}` : ''}
+${osint ? `<h2 id="hits"${strikes.length ? ' class="hot"' : ''}>${t.hitsH}</h2>${!heard ? `<p>${t.hitsUnknown}</p>` : strikes.length ? `<div class="hits">${newsList(strikes, { lang, now, head: s => strikeName(s, lang) })}</div><p class="note">${pinNote(t, strikes)}</p>` : `<p>${t.hitsNone}</p>`}${renderOsint({ ...osint, lang, now })}` : ''}
 <h2>${t.what}</h2><p>${known ? t.count(spots.length) : t.unknown}${known ? ` <span class="muted">${t.checked(Math.max(0, Math.round((now - checkedAt) / 60000)))}</span>` : ''}</p><p>${t.whatText}</p>
 ${rows ? `<table><tr><th>${t.time}</th><th>${t.power}</th><th>${t.place}</th></tr>${rows}</table>` : ''}
 <h2>${t.official}</h2><ul class="plain">${t.links.map(([l, u]) => `<li><a href="${u}" rel="noopener">${l}</a></li>`).join('')}</ul>
 <p class="go"><a href="/${lang}">${t.all}</a></p>`
-  return layout({ lang, path: `/${country.slug}`, title: t.title(name), ogTitle: sum && sum.reported !== null ? t.live(name, sum.reported, sum.rumor, t.stamp(new Date(now))) : undefined, desc: t.desc(name), siteUrl, body, hero, summary: osint && summaryText({ country, lang, state, now, siteUrl }) })
+  return layout({ alarm: alarmBar(t, strikes, { lang, now }), lang, path: `/${country.slug}`, title: t.title(name), ogTitle: sum && sum.reported !== null ? t.live(name, sum.reported, sum.rumor, t.stamp(new Date(now))) : undefined, desc: t.desc(name), siteUrl, body, hero, summary: osint && summaryText({ country, lang, state, now, siteUrl }) })
 }
 
 // 공항마다 마지막으로 뜬 것이 확인된 비행기. 이름을 직접 확인한 공항과, 뜬 비행기가 있는 공항을 보여 준다.
@@ -179,17 +179,23 @@ function renderInfo({ lang, key, siteUrl }) {
 }
 
 // news: 최근 보도(루머는 뺀다). null 이면 못 받은 것이다.
+// 맨 위에 흐르는 빨간 띠. 어디서, 언제, 무슨 제목인지만 적는다. 끊기지 않게 같은 줄을 두 번 놓는다.
+function alarmBar(t, strikes, { lang, now }) {
+  if (!strikes?.length) return ''
+  const lane = strikes.slice(0, 8).map(s => `<span><b>${esc(strikeName(s, lang))}</b> ${esc(ago(osintText[lang], s.at, now))} <q>${esc(s.title)}</q></span>`).join('')
+  return `<a class="alarm" href="#hits"><strong>${t.alarm}</strong><span class="run" style="--t:${Math.max(18, strikes.length * 9)}s"><span class="lane">${lane}</span><span class="lane" aria-hidden="true">${lane}</span></span></a>\n`
+}
 function renderIndex({ lang, siteUrl, rows, botName, now, news, strikes }) {
   const t = T[lang], line = c => rows?.[c.iso] || {}, num = v => (v === null || v === undefined ? '?' : v)
   const sorted = [...COUNTRIES].sort((a, b) => levelOf(line(b).advice) - levelOf(line(a).advice) || (line(b).reported || 0) - (line(a).reported || 0))
   const list = `<ul class="rows">${sorted.map(c => { const r = line(c); return `<li data-iso="${c.iso}"><a href="/${lang}/${c.slug}"><strong>${c.name[lang]}</strong>${stepText(t, r.advice)}<span>${t.rep(num(r.reported))}</span><span>${t.rum(num(r.rumor))}</span></a></li>` }).join('')}</ul>`
   const fresh = (news || []).filter(r => r.level === 'reported').sort((a, b) => b.at - a.at).slice(0, 6)
   const latest = !news ? `<p>${t.freshUnknown}</p>` : fresh.length ? newsList(fresh, { lang, now, countries: true }) : `<p>${t.freshNone}</p>`
-  const hits = !strikes ? `<p>${t.hitsUnknown}</p>` : strikes.length ? `<p class="note">${pinNote(t, strikes)}</p>${newsList(strikes, { lang, now, head: s => strikeName(s, lang) })}` : `<p>${t.hitsNone}</p>`
+  const hits = !strikes ? `<p>${t.hitsUnknown}</p>` : strikes.length ? `<div class="hits">${newsList(strikes, { lang, now, head: s => strikeName(s, lang) })}</div><p class="note">${pinNote(t, strikes)}</p>` : `<p>${t.hitsNone}</p>`
   const at = now || Date.now(), hero = { title: t.h1, line: placePicker(t, lang), map: renderMap({ view: HOME, lang, now: at, countries: COUNTRIES, labels: true, strikes: strikes || [], levels: Object.fromEntries(COUNTRIES.map(c => [c.iso, levelOf(line(c).advice)])) }) }
-  const body = `<p class="note">${t.warn}</p><p class="go"><a data-ev="open_ways" href="/${lang}/ways">${t.ways}</a>${tgButton(t, botName)}</p>
-<div class="cols"><section><h2>${t.hitsH}</h2>${hits}<h2>${t.fresh}</h2>${latest}</section><section><h2>${t.byCountry}</h2><p class="note">${t.noteOne}</p>${list}</section></div>`
-  return layout({ lang, path: '', title: `${t.index} | MESAFE`, desc: t.indexDesc, siteUrl, body, hero, summary: rows && now ? indexText({ lang, rows, now, siteUrl }) : '' })
+  const body = `<p class="note">${t.warn}</p><p class="go"><a class="main" data-ev="open_ways" href="/${lang}/ways">${t.ways}</a>${tgButton(t, botName)}</p>
+<div class="cols"><section><h2 id="hits"${strikes?.length ? ' class="hot"' : ''}>${t.hitsH}</h2>${hits}<h2>${t.fresh}</h2>${latest}</section><section><h2>${t.byCountry}</h2><p class="note">${t.noteOne}</p>${list}</section></div>`
+  return layout({ lang, path: '', title: `${t.index} | MESAFE`, desc: t.indexDesc, siteUrl, body, hero, alarm: alarmBar(t, strikes, { lang, now: at }), summary: rows && now ? indexText({ lang, rows, now, siteUrl }) : '' })
 }
 
 function sitemap(siteUrl) {
