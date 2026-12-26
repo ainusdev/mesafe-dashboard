@@ -37,6 +37,7 @@ const io = new Server(server, {
   transports:   ['polling', 'websocket'],
 })
 
+app.disable('x-powered-by')
 app.use(cors())
 app.use(express.json())
 mountWeb(app, process.env.WEB_DIR)
@@ -224,7 +225,11 @@ const fetchLock = { aircraft: false, fires: false, airports: false }
 io.on('connection', (socket) => {
   log('Socket', `Client connected: ${socket.id}`)
 
+  let lastInit = 0
   socket.on('data:init', async () => {
+    // 한 접속이 큰 자료를 되풀이해 받아 가지 못하게 한다
+    if (Date.now() - lastInit < 5000) return
+    lastInit = Date.now()
     const sizes = {
       airports: (JSON.stringify(airportData).length / 1024).toFixed(1),
       aircraft: (JSON.stringify(aircraftData).length / 1024).toFixed(1),

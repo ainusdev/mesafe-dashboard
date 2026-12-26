@@ -75,3 +75,17 @@ test('받을 파일 시각은 15분 간격으로 하루치다', () => {
   const t = fileTimes('20261226001500', 1)
   assert.deepEqual(t, ['20261226001500', '20261226000000', '20261225234500', '20261225233000'])
 })
+test('신문 이름에 든 나라 이름을 소식의 나라로 착각하지 않는다', () => {
+  const row = (title, domain) => gkg(title, `https://${domain}/1`).split('\t').map((v, i) => (i === 3 ? domain : v)).join('\t')
+  const out = parseGkg([
+    row('Death toll from floods in Paraguay rises to 28 | The Peninsula Qatar', 'thepeninsulaqatar.com'),
+    row('Missile hits school in Sudan - Read Qatar Tribune on the go for news', 'qatar-tribune.com'),
+    row('Arab News | Drone attacks on Kuwait condemned', 'arabnews.com'),
+    row('Doha airport reopens after drone alert | The Peninsula Qatar', 'thepeninsulaqatar.com'),
+    row('Iran war live | US-Israel war on Iran News', 'aljazeera.com'),
+  ].join('\n'))
+  assert.deepEqual(out.map(a => a.title), ['Drone attacks on Kuwait condemned', 'Doha airport reopens after drone alert', 'Iran war live | US-Israel war on Iran News'])
+})
+test('정식 언론은 루머로 표시하지 않는다', () => {
+  for (const d of ['middleeasteye.net', 'gulfnews.com', 'aawsat.com']) assert.equal(labelReports([art('Drone attack on Kuwait', d)], NOW)[0].level, 'reported', d)
+})

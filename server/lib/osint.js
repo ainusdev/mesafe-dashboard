@@ -63,9 +63,19 @@ function labelReports(articles, now) {
 // 제목에 중동 나라와 안전 낱말이 함께 있는 글만 남긴다
 const spaced = s => ` ${String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `
 const decode = s => s.replace(/&#x([0-9a-f]{1,6});/gi, (_, h) => String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff))).replace(/&#(\d{1,7});/g, (_, d) => String.fromCodePoint(Math.min(+d, 0x10ffff))).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim()
+// 제목에 붙은 신문 이름을 뗀다 — 'The Peninsula Qatar' 때문에 다른 나라 소식이 카타르 소식이 되지 않게
+function withoutSiteName(title, domain) {
+  const flat = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, ''), site = flat(host(domain).split('.')[0])
+  const parts = title.split(/(\s+[|\u2013\u2014-]\s+)/), keep = []
+  for (let i = 0; i < parts.length; i += 2) {
+    const p = flat(parts[i])
+    if (p && !site.includes(p) && !(site.length > 4 && p.includes(site))) keep.push(keep.length ? parts[i - 1] : '', parts[i])
+  }
+  return keep.join('').trim() || title
+}
 function parseGkg(tsv) {
   return tsv.split('\n').flatMap(row => {
-    const c = row.split('\t'), title = decode(c[26]?.match(/<PAGE_TITLE>(.*?)<\/PAGE_TITLE>/)?.[1] || '')
+    const c = row.split('\t'), title = withoutSiteName(decode(c[26]?.match(/<PAGE_TITLE>(.*?)<\/PAGE_TITLE>/)?.[1] || ''), c[3])
     if (!title || !/^\d{14}$/.test(c[1]) || !countriesIn(title).length || !CONFIG.safetyWords.some(w => spaced(title).includes(` ${w} `))) return []
     return [{ title, url: c[4], domain: c[3], seendate: c[1].replace(/^(\d{8})(\d{6})$/, '$1T$2Z') }]
   })
