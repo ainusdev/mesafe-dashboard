@@ -63,7 +63,8 @@ test('목록은 한눈에 보는 상황판이고, 모르는 것은 모른다고 
   const dark = summarize(SA, { fires: [], firesCheckedAt: null, osint: { ...osint, officialAt: null, reportsAt: null } }, NOW)
   assert.deepEqual(dark, { advice: null, reported: null, rumor: null, spots: null })
   const html = renderIndex({ lang: 'ko', siteUrl: SITE, rows: { SA: row, IQ: dark } })
-  assert.match(html, /Level 3: Reconsider Travel/); assert.match(html, /확인 안 됨/)
+  assert.match(html, /3단계 여행 재고/); assert.match(html, /확인 안 됨/)
+  assert.match(renderIndex({ lang: 'en', siteUrl: SITE, rows: { SA: row, IQ: dark } }), /Level 3: Reconsider Travel/)
 })
 test('봇이 켜져 있을 때만 텔레그램 알림 버튼을 보여 준다', () => {
   assert.match(page({ botName: 'mesafe_bot' }), /https:\/\/t\.me\/mesafe_bot\?start=SA"/)
@@ -113,4 +114,17 @@ test('같은 화면은 잠깐 다시 쓰고, 새 자료가 오면 바로 새로 
     assert.notEqual(await get('/en/saudi-arabia'), first)
     const m = drawn; checked = NOW + 1; await get('/ko/saudi-arabia'); assert.ok(drawn > m, '새 자료가 오면 다시 그린다')
   } finally { s.close() }
+})
+test('첫 화면은 지도와 새 보도가 먼저 보이고, 버튼은 짧게 쓴다', () => {
+  const rows = Object.fromEntries(COUNTRIES.map(c => [c.iso, summarize(c, { fires: [], firesCheckedAt: NOW, osint: c.iso === 'SA' ? OS : { ...OS, official: [], reports: [] } }, NOW)]))
+  const html = renderIndex({ lang: 'ko', siteUrl: SITE, rows, now: NOW, news: OS.reports, botName: 'mesafe_bot' })
+  assert.ok(html.indexOf('<svg') < html.indexOf('방금 들어온 보도') && html.indexOf('방금 들어온 보도') < html.indexOf('>나라별<'))
+  assert.match(html, /<button[^>]*data-ev="share"[^>]*>공유하기<\/button>/); assert.doesNotMatch(html, /단체방/); assert.doesNotMatch(html, /\p{Extended_Pictographic}/u)
+  assert.doesNotMatch(html, /Loud bang/, '첫 화면 보도에는 루머를 넣지 않는다'); assert.match(html, /한국 외교부 경보와 다를 수 있/); assert.match(html, /공식 경보가 아닙니다/)
+  const old = renderIndex({ lang: 'ko', siteUrl: SITE, rows, now: NOW, news: null }); assert.match(old, /새 보도: 확인 안 됨/)
+})
+test('나라 화면에서 루머는 접혀 있고 루머라고 적혀 있다', () => {
+  const html = page({ lang: 'ko', osint: OS }), at = html.indexOf('Loud bang'), open = html.lastIndexOf('<details', at)
+  assert.ok(open > 0 && html.indexOf('</details>', open) > at); assert.match(html.slice(open, at), /루머/); assert.match(html, /사우디아라비아<\/h1>/)
+  assert.doesNotMatch(html, /색 점은/, '나라 화면 지도에는 색 점이 없다'); assert.match(html, /미국 국무부 기준/)
 })

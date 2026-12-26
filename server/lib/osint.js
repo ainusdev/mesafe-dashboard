@@ -12,19 +12,18 @@ const FRESH = { official: 6 * HOUR, reports: 2 * HOUR }
 const UK_SLUG = iso => COUNTRIES.find(c => c.iso === iso)?.slug
 const T = {
   en: {
-    h: 'Official notices and reports', official: 'OFFICIAL', reported: 'REPORTED', rumor: 'RUMOR · UNCONFIRMED',
+    h: 'Official notices', newsH: 'News reports', rumorH: n => `Rumors, not confirmed (${n})`, official: 'OFFICIAL', reported: 'REPORTED', rumor: 'RUMOR · UNCONFIRMED', min: n => `${n} min ago`, hour: n => `${n} h ago`,
     rule: n => `OFFICIAL is a government notice. REPORTED is a known news outlet, or ${n} or more separate sites with their own wording; copies of one story count once. RUMOR is anything else: nobody has confirmed it. We link to sources and do not verify them ourselves.`,
     offUnknown: 'Official notices: not confirmed. The government feeds have not answered recently.', repUnknown: 'News and rumors: not confirmed. The news feed has not answered recently.',
     offNone: 'No official notices found.', repNone: 'No reports found in the last 24 hours.', outlets: n => `${n} sites`, state: 'state media',
   },
   ko: {
-    h: '공식 안내와 소식', official: '공식 (OFFICIAL)', reported: '언론 보도', rumor: '루머 · 미확인',
+    h: '정부 안내', newsH: '언론 보도', rumorH: n => `루머 ${n}건 보기 (확인 안 된 이야기)`, official: '공식 (OFFICIAL)', reported: '언론 보도', rumor: '루머 · 미확인', min: n => `${n}분 전`, hour: n => `${n}시간 전`,
     rule: n => `공식은 정부가 낸 안내입니다. 언론 보도는 알려진 언론사나 서로 다른 사이트 ${n}곳 이상이 각자 쓴 소식입니다. 같은 글을 옮긴 곳은 한 곳으로 셉니다. 그 밖은 모두 루머이며 아무도 확인하지 않았습니다. 저희는 출처를 연결할 뿐 직접 확인하지 않습니다.`,
     offUnknown: '공식 안내: 확인 안 됨. 정부 자료를 최근에 받지 못했습니다.', repUnknown: '소식과 루머: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.',
     offNone: '찾은 공식 안내가 없습니다.', repNone: '최근 24시간 동안 찾은 소식이 없습니다.', outlets: n => `${n}곳`, state: '국영 매체',
   },
 }
-const COLOR = { official: '#86efac;color:#052e16', reported: '#93c5fd;color:#0b2545', rumor: '#fbbf24;color:#3b2500' }
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const isFresh = (kind, at, now) => !!at && now - at <= FRESH[kind]
@@ -114,11 +113,19 @@ function parseUk(iso, slug, d) {
   return { level: 'official', iso, title, url: `https://www.gov.uk/foreign-travel-advice/${slug}`, source: 'UK FCDO', at: Date.parse(d.public_updated_at) }
 }
 
-const row = (i, t) => `<li style="margin:12px 0"><span style="background:${COLOR[i.level]};font-weight:700;font-size:.8rem;padding:2px 8px;border-radius:4px">${t[i.level]}</span> <a href="${esc(i.url)}" rel="noopener nofollow">${esc(i.title)}</a><br><span class="muted">${esc(i.source)}${i.state ? ` · ${t.state}` : ''}${i.outlets > 1 ? ` (${t.outlets(i.outlets)})` : ''}${i.at ? ` · ${new Date(i.at).toISOString().slice(0, i.dateOnly ? 10 : 16).replace('T', ' ')}${i.dateOnly ? '' : ' UTC'}` : ''}</span></li>`
+const ago = (t, at, now) => { const m = Math.max(1, Math.round((now - at) / 60000)); return m < 60 ? t.min(m) : m < 1440 ? t.hour(Math.round(m / 60)) : new Date(at).toISOString().slice(0, 10) }
+// 소식 목록. 등급은 늘 글자로 적는다. countries: 어느 나라 소식인지 함께 적는다
+function newsList(items, { lang, now, countries }) {
+  const t = T[lang], names = i => (i.isos || []).slice(0, 2).map(iso => COUNTRIES.find(c => c.iso === iso)?.name[lang]).filter(Boolean).join(', ')
+  return `<ul class="news">${items.map(i => `<li><a href="${esc(i.url)}" rel="noopener nofollow"><span><b>${esc((countries && names(i)) || (i.level === 'rumor' ? t.rumor : ''))}</b> ${[i.at && (i.dateOnly ? new Date(i.at).toISOString().slice(0, 10) : ago(t, i.at, now)), i.source, i.state && t.state, i.outlets > 1 && t.outlets(i.outlets)].filter(Boolean).map(esc).join(', ')}</span><q>${esc(i.title)}</q></a></li>`).join('')}</ul>`
+}
+// 루머는 접어 두고, 펼치기 전부터 루머라고 적는다
 function renderOsint({ lang, official, reports, officialAt, reportsAt, now }) {
-  const t = T[lang]
-  const part = (fresh, items, unknown, none) => !fresh ? `<p>${unknown}</p>` : items.length ? `<ul style="list-style:none;padding:0">${items.map(i => row(i, t)).join('')}</ul>` : `<p>${none}</p>`
-  return `<h2>${t.h}</h2>${part(isFresh('official', officialAt, now), official, t.offUnknown, t.offNone)}${part(isFresh('reports', reportsAt, now), [...reports].sort((a, b) => (a.level === 'rumor') - (b.level === 'rumor') || b.at - a.at).slice(0, CONFIG.maxShown), t.repUnknown, t.repNone)}<p class="muted">${t.rule(CONFIG.minOutlets)} News links: <a href="https://www.gdeltproject.org/">GDELT Project</a>.</p>`
+  const t = T[lang], shown = [...reports].sort((a, b) => (a.level === 'rumor') - (b.level === 'rumor') || b.at - a.at).slice(0, CONFIG.maxShown), of = l => shown.filter(r => r.level === l), rumors = of('rumor')
+  const part = (fresh, items, unknown, none) => (!fresh ? `<p>${unknown}</p>` : items.length ? newsList(items, { lang, now }) : `<p>${none}</p>`)
+  const ok = isFresh('reports', reportsAt, now)
+  return `<h2>${t.newsH}</h2>${part(ok, of('reported'), t.repUnknown, t.repNone)}${ok && rumors.length ? `<details class="rumor"><summary>${t.rumorH(rumors.length)}</summary>${newsList(rumors, { lang, now })}</details>` : ''}
+<h2>${t.h}</h2>${part(isFresh('official', officialAt, now), official, t.offUnknown, t.offNone)}<p class="muted">${t.rule(CONFIG.minOutlets)} <a href="https://www.gdeltproject.org/" rel="noopener">GDELT Project</a></p>`
 }
 
 // ─── 받아 오기 ───────────────────────────────────────────────────────────────
@@ -157,4 +164,4 @@ async function fetchReports() {
 }
 const osintFor = iso => ({ official: state.official.filter(i => i.iso === iso), reports: forCountry(state.reports, iso), officialAt: state.officialAt, reportsAt: state.reportsAt })
 
-module.exports = { parseGkg, unzipFirst, fileTimes, LABELS: T, isFresh, similar, words, esc, snapshot: () => state, labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, fetchOfficial, fetchReports, osintFor }
+module.exports = { parseGkg, unzipFirst, fileTimes, LABELS: T, isFresh, similar, words, esc, snapshot: () => state, labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, newsList, fetchOfficial, fetchReports, osintFor }

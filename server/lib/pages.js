@@ -2,7 +2,11 @@
 const COUNTRIES = require('../data/countries.json')
 const SITE = require('../data/site.json')
 const INFO = require('./info')
-const { renderOsint, isFresh } = require('./osint')
+const fs = require('fs')
+const path = require('path')
+const { renderOsint, newsList, isFresh } = require('./osint')
+const { HOME, viewOf, renderMap } = require('./map')
+const CSS = fs.readFileSync(path.join(__dirname, 'page.css'), 'utf8')
 
 const HOUR = 3600_000
 const FRESH_MS = 3 * HOUR
@@ -11,7 +15,7 @@ const T = {
   en: {
     title: n => `${n} live safety map: satellite heat spots and airports | MESAFE`,
     desc: n => `Satellite heat spots detected in ${n} in the last 24 hours, with the nearest airports and official travel advice. Updated through the day.`,
-    h1: n => `${n}: what satellites see right now`,
+    h1: 'Middle East now', clock: (r, k) => `Riyadh ${r}, Seoul ${k}`,
     count: n => `Heat spots in the last 24 hours: <strong>${n}</strong>`,
     unknown: 'Heat spots in the last 24 hours: <strong>Not confirmed</strong>. The satellite feed has not answered recently.',
     checked: m => `Checked ${m} min ago (NASA FIRMS)`,
@@ -20,16 +24,17 @@ const T = {
     list: 'Strongest heat spots', time: 'Detected (UTC)', power: 'Power (MW)', place: 'Nearest airport', near: (d, a) => `${d} km from ${a}`, none: '-',
     airports: 'Main airports', airportNote: 'We do not confirm whether an airport is open. Check with your airline.',
     official: 'Official travel advice', links: [['US Department of State', 'https://travel.state.gov/'], ['UK foreign travel advice', 'https://www.gov.uk/foreign-travel-advice']],
-    map: 'Open the live map', all: 'All countries', index: 'Middle East safety by country', indexDesc: 'Satellite heat spots, airports and official travel advice for 14 Middle East countries.', tg: '🔔 Get alerts on Telegram', coffee: 'Buy me a coffee', support: 'This site is free. Its maker pays for the server and the domain. If it helped you, you can chip in.',
-    share: '📤 Share', copy: '📋 Copy summary', copied: 'Copied', sumTitle: 'Summary to share', about: 'About', privacy: 'Privacy', contact: 'Report a mistake', source: 'Source code',
+    map: 'Aircraft map', all: 'All countries', index: 'Middle East safety by country', indexDesc: 'Satellite heat spots, airports and official travel advice for 14 Middle East countries.', tg: 'Telegram alerts', coffee: 'Buy me a coffee', support: 'This site is free. Its maker pays for the server and the domain. If it helped you, you can chip in.',
+    share: 'Share', copied: 'Copied', about: 'About', privacy: 'Privacy', contact: 'Report a mistake', source: 'Source code',
     stamp: d => `${d.toISOString().slice(5, 10).replace('-', '/')} ${d.toISOString().slice(11, 13)}:00 UTC`, live: (n, a, b, s) => `${n}: ${a} news reports, ${b} rumors (${s})`,
     counts: (a, b, c) => `Last 24 hours: ${a} news reports, ${b} rumors (unconfirmed), ${c} heat spots`, other: '한국어',
-    cols: ['Country', 'US advice', 'News reports', 'Rumors', 'Heat spots'], unk: 'not confirmed', note: 'Last 24 hours. Rumors are not confirmed. Heat spots include gas flares.',
+    cols: ['Country', 'US advice', 'News reports', 'Rumors', 'Heat spots'], unk: 'not confirmed', note: 'Dots show the US State Department travel advice level. Your own government may advise differently.', noteOne: 'The level is from the US State Department. Your own government may advise differently.',
+    step: (n, words) => words, fresh: 'Latest reports', freshUnknown: 'Latest reports: not confirmed. The news feed has not answered recently.', freshNone: 'No new reports in the last 24 hours.', byCountry: 'By country', rep: n => `News <b>${n}</b>`, rum: n => `Rumors ${n}`,
   },
   ko: {
     title: n => `${n} 실시간 상황 지도: 위성 열점과 공항 | MESAFE`,
     desc: n => `최근 24시간 동안 ${n}에서 위성이 찾은 열점과 가까운 공항, 외교부 안전 정보를 모았습니다. 하루 종일 새로 고칩니다.`,
-    h1: n => `${n}, 지금 위성에 보이는 것`,
+    h1: '지금 중동', clock: (r, k) => `리야드 ${r}, 한국 ${k}`,
     count: n => `최근 24시간 열점: <strong>${n}</strong>건`,
     unknown: '최근 24시간 열점: <strong>확인 안 됨</strong>. 위성 자료를 최근에 받지 못했습니다.',
     checked: m => `${m}분 전 확인 (NASA FIRMS)`,
@@ -38,11 +43,12 @@ const T = {
     list: '가장 강한 열점', time: '발견 시각 (UTC)', power: '세기 (MW)', place: '가까운 공항', near: (d, a) => `${a}에서 ${d}km`, none: '-',
     airports: '주요 공항', airportNote: '공항이 열려 있는지는 확인해 드리지 않습니다. 항공사에 확인하세요.',
     official: '공식 안전 정보', links: [['외교부 해외안전여행', 'https://www.0404.go.kr/']],
-    map: '실시간 지도 열기', all: '모든 나라', index: '중동 나라별 상황', indexDesc: '중동 14개 나라의 위성 열점, 공항, 공식 안전 정보를 모았습니다.', tg: '🔔 텔레그램으로 알림 받기', coffee: '커피 한 잔 보내기', support: '이 사이트는 무료입니다. 서버와 도메인 비용은 만든 사람이 냅니다. 도움이 됐다면 조금 보태 주세요.',
-    share: '📤 공유', copy: '📋 요약 복사', copied: '복사했어요', sumTitle: '공유할 요약', about: '소개', privacy: '개인정보 안내', contact: '틀린 내용 알리기', source: '소스 코드',
+    map: '비행기 지도', all: '모든 나라', index: '중동 나라별 상황', indexDesc: '중동 14개 나라의 위성 열점, 공항, 공식 안전 정보를 모았습니다.', tg: '텔레그램 알림', coffee: '커피 한 잔 보내기', support: '이 사이트는 무료입니다. 서버와 도메인 비용은 만든 사람이 냅니다. 도움이 됐다면 조금 보태 주세요.',
+    share: '공유하기', copied: '복사했어요', about: '소개', privacy: '개인정보 안내', contact: '틀린 내용 알리기', source: '소스 코드',
     stamp: d => { const k = new Date(d.getTime() + 9 * HOUR).toISOString(); return `${k.slice(5, 10).replace('-', '/')} ${k.slice(11, 13)}시 한국시간` }, live: (n, a, b, s) => `${n}: 언론 보도 ${a}건, 루머 ${b}건 (${s})`,
     counts: (a, b, c) => `최근 24시간: 언론 보도 ${a}, 루머 ${b}(미확인), 위성 열점 ${c}`, other: 'English',
-    cols: ['나라', '미국 정부 안내', '언론 보도', '루머', '열점'], unk: '확인 안 됨', note: '최근 24시간. 루머는 확인되지 않은 것입니다. 열점에는 가스 불꽃이 섞여 있습니다.',
+    cols: ['나라', '미국 정부 안내', '언론 보도', '루머', '열점'], unk: '확인 안 됨', note: '색 점은 미국 국무부 여행 안내 단계입니다. 한국 외교부 경보와 다를 수 있습니다.', noteOne: '단계는 미국 국무부 기준입니다. 한국 외교부 경보와 다를 수 있습니다.',
+    step: (n, words) => `${n}단계 ${{ 1: '일반 주의', 2: '주의 강화', 3: '여행 재고', 4: '여행 금지' }[n] || words}`, fresh: '방금 들어온 보도', freshUnknown: '새 보도: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.', freshNone: '최근 24시간 동안 새 보도가 없습니다.', byCountry: '나라별', rep: n => `보도 <b>${n}</b>`, rum: n => `루머 ${n}`,
   },
 }
 
@@ -70,10 +76,14 @@ const ANALYTICS = `<script async src="https://www.googletagmanager.com/gtag/js?i
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-ev]');if(!b)return;const ev=b.dataset.ev,s=document.getElementById('sum');gtag('event',ev,{page_path:location.pathname});if(!s||(ev!=='share'&&ev!=='copy'))return;const text=s.textContent;if(ev==='share'&&navigator.share){try{await navigator.share({text})}catch{}return}try{await navigator.clipboard.writeText(text);b.textContent=b.dataset.done}catch{s.parentElement.open=true}})</script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"${SITE.cloudflareAnalyticsToken}"}'></script>`
 
-const shareBox = (t, text) => `<p><button class="btn" data-ev="share" data-done="${t.copied}">${t.share}</button> <button class="btn" data-ev="copy" data-done="${t.copied}">${t.copy}</button></p><details><summary>${t.sumTitle}</summary><pre id="sum">${esc(text)}</pre></details>`
+const levelOf = advice => +(/Level (\d)/.exec(advice || '')?.[1] || 0)
+const stepText = (t, advice) => (advice ? `<span class="s s${levelOf(advice)}">${esc(t.step(levelOf(advice), advice))}</span>` : `<span class="s s0">${t.unk}</span>`)
+const clock = (lang, now, timeZone) => new Intl.DateTimeFormat(lang, { timeZone, hour: 'numeric', minute: '2-digit' }).format(now)
 
-function layout({ lang, path, title, ogTitle = title, desc, siteUrl, body }) {
+// hero: 지도와 그 위의 제목. 없으면 글만 있는 화면이다. summary: 공유하기를 눌렀을 때 나누는 글
+function layout({ lang, path, title, ogTitle = title, desc, siteUrl, body, hero, summary }) {
   const t = T[lang], other = LANGS.find(l => l !== lang), url = `${siteUrl}/${lang}${path}`
+  const bar = `<div class="bar"><a class="name" href="/${lang}">MESAFE</a>${summary ? `<button data-ev="share" data-done="${t.copied}">${t.share}</button>` : ''}<a href="/${other}${path}" hreflang="${other}">${t.other}</a></div>`
   return `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
@@ -81,15 +91,16 @@ function layout({ lang, path, title, ogTitle = title, desc, siteUrl, body }) {
 ${LANGS.map(l => `<link rel="alternate" hreflang="${l}" href="${siteUrl}/${l}${path}">`).join('\n')}
 <link rel="alternate" hreflang="x-default" href="${siteUrl}/en${path}">
 <meta property="og:type" content="website"><meta property="og:title" content="${esc(ogTitle)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${siteUrl}/og-image.png">
-<style>body{margin:0;background:#0b0f0d;color:#e5e7eb;font:17px/1.65 system-ui,sans-serif}main{max-width:720px;margin:auto;padding:20px}h1{font-size:1.7rem;line-height:1.3}h2{margin-top:2rem;font-size:1.2rem}a{color:#6ee7a0}table{width:100%;border-collapse:collapse;font-size:.95rem}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #26332c}.big{font-size:1.25rem}.warn{border-left:4px solid #fbbf24;padding:8px 12px;background:#1b1a12}.muted{color:#9ca3af;font-size:.9rem}.btn{font:inherit;border:0;cursor:pointer;margin:4px 0;display:inline-block;padding:12px 18px;background:#14532d;color:#fff;border-radius:8px;text-decoration:none}nav{display:flex;justify-content:space-between}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;background:#111814;padding:12px;border-radius:8px}footer{margin-top:3rem;border-top:1px solid #26332c;padding-top:1rem}footer a{margin-right:14px;display:inline-block}</style>
-</head><body><main><nav><a href="/">MESAFE</a><a href="/${other}${path}" hreflang="${other}">${t.other}</a></nav>
-${body}
-<footer><p>${t.support}</p><p><a class="btn" data-ev="donate" href="${esc(SITE.coffeeUrl)}" rel="noopener">☕ ${t.coffee}</a></p>
-<p class="muted"><a href="/${lang}/about">${t.about}</a><a href="/${lang}/privacy">${t.privacy}</a><a href="${esc(SITE.contactUrl)}" rel="noopener">${t.contact}</a><a href="${esc(SITE.sourceUrl)}" rel="noopener">${t.source}</a></p></footer></main>
+<style>${CSS}</style></head><body>
+${hero ? `<header class="hero${hero.small ? ' small' : ''}"><div class="over"><div class="top">${bar}<h1>${esc(hero.title)}</h1>${hero.line ? `<p>${hero.line}</p>` : ''}</div></div>${hero.map}</header>` : `<header class="top">${bar}</header>`}
+<main${hero ? '' : ' class="text"'}>${body}</main>
+<footer><p>${t.support}</p><p><a class="give" data-ev="donate" href="${esc(SITE.coffeeUrl)}" rel="noopener">${t.coffee}</a></p>
+<p><a href="/${lang}/about">${t.about}</a><a href="/${lang}/privacy">${t.privacy}</a><a href="${esc(SITE.contactUrl)}" rel="noopener">${t.contact}</a><a href="${esc(SITE.sourceUrl)}" rel="noopener">${t.source}</a></p></footer>
+${summary ? `<pre id="sum" hidden>${esc(summary)}</pre>` : ''}
 ${ANALYTICS}</body></html>`
 }
 
-const tgButton = (t, name, iso) => (name ? `<a class="btn" data-ev="open_telegram" href="https://t.me/${esc(name)}${iso ? `?start=${iso}` : ''}" rel="noopener">${t.tg}</a>` : '')
+const tgButton = (t, name, iso) => (name ? `<a data-ev="open_telegram" href="https://t.me/${esc(name)}${iso ? `?start=${iso}` : ''}" rel="noopener">${t.tg}</a>` : '')
 
 function renderCountry({ country, lang, fires, airports, checkedAt, now, siteUrl, osint, botName }) {
   const t = T[lang], name = country.name[lang]
@@ -104,19 +115,16 @@ function renderCountry({ country, lang, fires, airports, checkedAt, now, siteUrl
     const n = nearest(f.coords)
     return `<tr><td>${new Date(f.acqTimestamp).toISOString().slice(5, 16).replace('T', ' ')}</td><td>${Math.round(f.frp || 0)}</td><td>${n ? t.near(Math.round(n.d), esc(n.a.iata)) : t.none}</td></tr>`
   }).join('')
-  const body = `<h1>${esc(t.h1(name))}</h1>
-<p class="big">${known ? t.count(spots.length) : t.unknown}</p>
-${known ? `<p class="muted">${t.checked(Math.max(0, Math.round((now - checkedAt) / 60000)))}</p>` : ''}
-<p class="warn">${t.warn}</p>
-<p><a class="btn" data-ev="open_map" href="/map">${t.map}</a> ${tgButton(t, botName, country.iso)}</p>
-${osint ? shareBox(t, summaryText({ country, lang, state, now, siteUrl })) : ''}
+  const hero = { small: true, title: name, line: stepText(t, sum?.advice).replace(/class="s s\d"/, 'class="s"'), map: renderMap({ view: viewOf(country), lang, now, countries: COUNTRIES, strikes: osint?.strikes }) }
+  const body = `<p class="note">${t.noteOne} ${t.warn}</p>
+<p class="go">${tgButton(t, botName, country.iso)}<a data-ev="open_map" href="/map">${t.map}</a></p>
 ${osint ? renderOsint({ ...osint, lang, now }) : ''}
-${rows ? `<h2>${t.list}</h2><table><tr><th>${t.time}</th><th>${t.power}</th><th>${t.place}</th></tr>${rows}</table>` : ''}
-<h2>${t.what}</h2><p>${t.whatText}</p>
-${mine.length ? `<h2>${t.airports}</h2><ul>${mine.map(a => `<li>${esc(a.name)} (${esc(a.iata)})${a.municipality ? `, ${esc(a.municipality)}` : ''}</li>`).join('')}</ul><p class="muted">${t.airportNote}</p>` : ''}
-<h2>${t.official}</h2><ul>${t.links.map(([l, u]) => `<li><a href="${u}" rel="noopener">${l}</a></li>`).join('')}</ul>
-<p><a href="/${lang}">${t.all}</a></p>`
-  return layout({ lang, path: `/${country.slug}`, title: t.title(name), ogTitle: sum && sum.reported !== null ? t.live(name, sum.reported, sum.rumor, t.stamp(new Date(now))) : undefined, desc: t.desc(name), siteUrl, body })
+<h2>${t.what}</h2><p>${known ? t.count(spots.length) : t.unknown}${known ? ` <span class="muted">${t.checked(Math.max(0, Math.round((now - checkedAt) / 60000)))}</span>` : ''}</p><p>${t.whatText}</p>
+${rows ? `<table><tr><th>${t.time}</th><th>${t.power}</th><th>${t.place}</th></tr>${rows}</table>` : ''}
+${mine.length ? `<h2>${t.airports}</h2><ul class="plain">${mine.map(a => `<li>${esc(a.name)} (${esc(a.iata)})${a.municipality ? `, ${esc(a.municipality)}` : ''}</li>`).join('')}</ul><p class="muted">${t.airportNote}</p>` : ''}
+<h2>${t.official}</h2><ul class="plain">${t.links.map(([l, u]) => `<li><a href="${u}" rel="noopener">${l}</a></li>`).join('')}</ul>
+<p class="go"><a href="/${lang}">${t.all}</a></p>`
+  return layout({ lang, path: `/${country.slug}`, title: t.title(name), ogTitle: sum && sum.reported !== null ? t.live(name, sum.reported, sum.rumor, t.stamp(new Date(now))) : undefined, desc: t.desc(name), siteUrl, body, hero, summary: osint && summaryText({ country, lang, state, now, siteUrl }) })
 }
 
 // 한 나라의 한 줄. 자료를 못 받은 칸은 0 이 아니라 null 이다.
@@ -145,13 +153,17 @@ function renderInfo({ lang, key, siteUrl }) {
   return layout({ lang, path: `/${key}`, title: `${title} | MESAFE`, desc, siteUrl, body: `<h1>${title}</h1>${body}` })
 }
 
-function renderIndex({ lang, siteUrl, rows, botName, now }) {
-  const t = T[lang], cell = v => `<td>${v === null || v === undefined ? `<span class="muted">${t.unk}</span>` : esc(v)}</td>`
-  const list = rows
-    ? `<div style="overflow-x:auto"><table><tr>${t.cols.map(c => `<th>${c}</th>`).join('')}</tr>${COUNTRIES.map(c => { const r = rows[c.iso] || {}; return `<tr><td><a href="/${lang}/${c.slug}">${c.name[lang]}</a></td>${[r.advice, r.reported, r.rumor, r.spots].map(cell).join('')}</tr>` }).join('')}</table></div><p class="muted">${t.note}</p>`
-    : `<ul>${COUNTRIES.map(c => `<li><a href="/${lang}/${c.slug}">${c.name[lang]}</a></li>`).join('')}</ul>`
-  const body = `<h1>${t.index}</h1><p class="warn">${t.warn}</p><p><a class="btn" data-ev="open_map" href="/map">${t.map}</a> ${tgButton(t, botName)}</p>${list}${rows && now ? shareBox(t, indexText({ lang, rows, now, siteUrl })) : ''}`
-  return layout({ lang, path: '', title: `${t.index} | MESAFE`, desc: t.indexDesc, siteUrl, body })
+// news: 최근 보도(루머는 뺀다). null 이면 못 받은 것이다.
+function renderIndex({ lang, siteUrl, rows, botName, now, news, strikes }) {
+  const t = T[lang], line = c => rows?.[c.iso] || {}, num = v => (v === null || v === undefined ? '?' : v)
+  const sorted = [...COUNTRIES].sort((a, b) => levelOf(line(b).advice) - levelOf(line(a).advice) || (line(b).reported || 0) - (line(a).reported || 0))
+  const list = `<ul class="rows">${sorted.map(c => { const r = line(c); return `<li><a href="/${lang}/${c.slug}"><strong>${c.name[lang]}</strong>${stepText(t, r.advice)}<span>${t.rep(num(r.reported))}</span><span>${t.rum(num(r.rumor))}</span></a></li>` }).join('')}</ul>`
+  const fresh = (news || []).filter(r => r.level === 'reported').sort((a, b) => b.at - a.at).slice(0, 6)
+  const latest = !news ? `<p>${t.freshUnknown}</p>` : fresh.length ? newsList(fresh, { lang, now, countries: true }) : `<p>${t.freshNone}</p>`
+  const at = now || Date.now(), hero = { title: t.h1, line: t.clock(clock(lang, at, 'Asia/Riyadh'), clock(lang, at, 'Asia/Seoul')), map: renderMap({ view: HOME, lang, now: at, countries: COUNTRIES, labels: true, strikes, levels: Object.fromEntries(COUNTRIES.map(c => [c.iso, levelOf(line(c).advice)])) }) }
+  const body = `<p class="note">${t.note} ${t.warn}</p><p class="go">${tgButton(t, botName)}<a data-ev="open_map" href="/map">${t.map}</a></p>
+<div class="cols"><section><h2>${t.fresh}</h2>${latest}</section><section><h2>${t.byCountry}</h2>${list}</section></div>`
+  return layout({ lang, path: '', title: `${t.index} | MESAFE`, desc: t.indexDesc, siteUrl, body, hero, summary: rows && now ? indexText({ lang, rows, now, siteUrl }) : '' })
 }
 
 function sitemap(siteUrl) {
@@ -177,7 +189,10 @@ function mountPages(app, getState, { siteUrl }) {
   app.get('/', (req, res) => res.vary('Accept-Language').set('Cache-Control', 'no-store').redirect(302, `/${req.acceptsLanguages('en', 'ko') === 'ko' ? 'ko' : 'en'}`))
   app.get('/sitemap.xml', (_req, res) => res.type('application/xml').send(sitemap(siteUrl)))
   for (const lang of LANGS) {
-    page(`/${lang}`, now => renderIndex({ lang, siteUrl, now, botName: getState().botName, rows: Object.fromEntries(COUNTRIES.map(c => [c.iso, summarize(c, getState(c.iso), now)])) }))
+    page(`/${lang}`, now => {
+      const states = COUNTRIES.map(c => [c, getState(c.iso)]), all = states.map(([, s]) => s.osint), ok = isFresh('reports', all[0]?.reportsAt, now)
+      return renderIndex({ lang, siteUrl, now, botName: getState().botName, rows: Object.fromEntries(states.map(([c, s]) => [c.iso, summarize(c, s, now)])), news: ok ? [...new Map(all.flatMap(o => o.reports).map(r => [r.url, r])).values()] : null, strikes: ok ? all.flatMap(o => o.strikes || []) : [] })
+    })
     for (const key of Object.keys(INFO)) app.get(`/${lang}/${key}`, (_req, res) => send(res, renderInfo({ lang, key, siteUrl })))
     for (const country of COUNTRIES) {
       page(`/${lang}/${country.slug}`, now => {

@@ -1,0 +1,9 @@
+{
+  "photo": { "url": "https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi", "day": "BlueMarble_ShadedRelief_Bathymetry", "night": "VIIRS_Black_Marble", "scale": 1.25, "credit": "https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api" },
+  "home": { "west": 0, "east": 88, "south": 9.5, "north": 50, "width": 1280 },
+  "country": { "width": 1280, "height": 480, "phoneWidth": 624, "minDegrees": 3 },
+  "twilight": { "from": 1, "to": -15, "steps": 16, "blur": 13 },
+  "labels": { "TR": [32.6, 39.1], "SY": [38, 35.1], "LB": [35.6, 34.0], "IL": [34.8, 31.5], "JO": [36.2, 30.7], "IQ": [42.6, 32.9], "IR": [53.4, 32.9], "KW": [47.7, 29.3], "BH": [50.5, 26.1], "QA": [51.3, 25.1], "AE": [53.8, 23.7], "OM": [56.2, 20.8], "SA": [43.2, 23.8], "YE": [46.6, 15.6] },
+  "labelLeft": ["LB", "IL", "BH"],
+  "short": { "ko": { "SA": "사우디", "AE": "UAE" }, "en": { "AE": "UAE", "SA": "Saudi Arabia" } }
+}

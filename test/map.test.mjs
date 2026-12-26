@@ -1,0 +1,48 @@
+// 첫 화면 지도 — 낮밤 경계, 나라 단계, 위성 사진
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+const require = createRequire(import.meta.url)
+const { sun, nightPath, renderMap, HOME, viewOf } = require('../server/lib/map.js'), { mountPhotos } = require('../server/lib/photos.js')
+const { COUNTRIES } = require('../server/lib/pages.js'), express = createRequire(new URL('../server/lib/pages.js', import.meta.url))('express')
+const NOW = Date.UTC(2026, 11, 26, 12), RAD = Math.PI / 180, RIYADH = [46.6753, 24.7136], CAIRO = [31.24, 30.04], MUSCAT = [58.4, 23.6]
+const height = (t, [lo, la]) => { const s = sun(t); return Math.asin(Math.sin(la * RAD) * Math.sin(s.dec) + Math.cos(la * RAD) * Math.cos(s.dec) * Math.cos((lo - s.lon) * RAD)) / RAD }
+const inside = (d, [x, y]) => d.split('M').slice(1).some(r => { const p = r.replace('Z', '').split('L').map(q => q.split(' ').map(Number)); let on = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) on = !on; return on })
+
+test('해 지는 시각이 실제와 2분 안으로 맞는다 (리야드 17:14)', () => {
+  assert.ok(height(Date.UTC(2026, 11, 26, 14, 11), RIYADH) > -.833); assert.ok(height(Date.UTC(2026, 11, 26, 14, 16), RIYADH) < -.833)
+  assert.ok(Math.abs(sun(Date.UTC(2026, 2, 20, 14, 46)).dec / RAD) < .05, '춘분에는 해가 적도 위에 있다')
+})
+test('밤으로 칠한 곳은 언제나 실제로 해가 진 곳이다', () => {
+  for (const m of [0, 5]) for (let h = 0; h < 24; h++) for (const p of [RIYADH, CAIRO, MUSCAT, [35, 39], [69, 34]]) {
+    const t = Date.UTC(2026, m, 26, h, 7); if (Math.abs(height(t, p)) < .5) continue
+    assert.equal(inside(nightPath(t, 0, HOME), HOME.at(p)), height(t, p) < 0, `${m + 1}월 ${h}시 UTC ${p}`)
+  }
+})
+test('지도는 모든 나라로 이어지고, 모르는 단계는 색을 칠하지 않는다', () => {
+  const html = renderMap({ view: HOME, lang: 'ko', now: NOW, levels: { SA: 3 }, strikes: [{ coords: RIYADH, place: 'Riyadh <b>', url: 'https://a.net/1' }, { coords: [-40, 10], place: 'Far', url: 'https://a.net/2' }], countries: COUNTRIES, labels: true })
+  for (const c of COUNTRIES) assert.ok(html.includes(`href="/ko/${c.slug}"`), c.slug)
+  assert.equal((html.match(/class="hit"/g) || []).length, 1, '보도된 공격만 찍고 화면 밖은 뺀다'); assert.match(html, /Riyadh &lt;b&gt;, 공격 보도/); assert.doesNotMatch(html, /class="hot"/); assert.match(html, /class="l3"/); assert.match(html, /class="l0"/); assert.doesNotMatch(html, /class="l4"/)
+  assert.match(html, /사우디아라비아, 3단계/); assert.match(html, /이란, 확인 안 됨/); assert.match(html, /NASA/); assert.ok(html.length < 40_000, `${html.length}`)
+})
+test('나라 화면은 그 나라가 다 보이게 확대한다', () => {
+  for (const c of COUNTRIES) { const v = viewOf(c), p = c.polys.flat(2).map(v.at); assert.ok(p.every(([x, y]) => x > v.w / 2 - 312 && x < v.w / 2 + 312 && y > 40 && y < v.h), c.slug) }
+})
+test('위성 사진은 한 번만 받아 두고 다시 쓰며, 못 받아도 서버는 멈추지 않는다', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'photo-')), app = express(), jpg = Buffer.concat([Buffer.from([255, 216, 255]), Buffer.alloc(20_000)])
+  let calls = 0, answer = async () => { throw new Error('down') }
+  mountPhotos(app, { dir, get: u => { calls++; return answer(u) } })
+  const s = app.listen(0, '127.0.0.1'); await new Promise(r => s.once('listening', r)); const get = u => fetch(`http://127.0.0.1:${s.address().port}${u}`)
+  try {
+    assert.equal((await get('/photo/home-day.jpg')).status, 503)
+    answer = async () => Buffer.from('<error>'); assert.equal((await get('/photo/home-day.jpg')).status, 503); assert.equal(fs.readdirSync(dir).length, 0)
+    answer = async () => jpg; calls = 0
+    const two = await Promise.all([get('/photo/home-day.jpg'), get('/photo/home-day.jpg')]); for (const r of two) { assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /image\/jpeg/); assert.match(r.headers.get('cache-control'), /max-age=\d{6}/); await r.arrayBuffer() }
+    await (await get('/photo/home-day.jpg')).arrayBuffer(); assert.equal(calls, 1)
+    for (const u of ['/photo/home-x.jpg', '/photo/zz-day.jpg', '/photo/..%2f.env']) assert.equal((await get(u)).status, 404, u)
+    assert.equal(calls, 1)
+  } finally { s.close(); fs.rmSync(dir, { recursive: true }) }
+})
