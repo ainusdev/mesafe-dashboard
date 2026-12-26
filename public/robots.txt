@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://conflict-safety-dashboard.web.app/sitemap.xml
+Sitemap: https://mesafe.ainus.dev/sitemap.xml

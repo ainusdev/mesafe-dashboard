@@ -19,6 +19,7 @@ const { fetchAirports }                           = require('./lib/airports')
 const { fetchAircraft }                           = require('./lib/aircraft')
 const { fetchFIRMS, deduplicateFires }             = require('./lib/fires')
 const { mountWeb }                                = require('./lib/web')
+const { mountPages }                              = require('./lib/pages')
 const { fetchAirspaceStatus, getCachedAirspaceStatus }  = require('./lib/notam')
 
 // ─── Express + Socket.io ──────────────────────────────────────────────────────
@@ -37,6 +38,10 @@ const io = new Server(server, {
 app.use(cors())
 app.use(express.json())
 mountWeb(app, process.env.WEB_DIR)
+// 나라별 글 페이지와 사이트맵 — SITE_URL 이 있을 때만
+if (process.env.SITE_URL) {
+  mountPages(app, () => ({ fires: fireData, airports: airportData, firesCheckedAt }), { siteUrl: process.env.SITE_URL, coffeeUrl: process.env.COFFEE_URL })
+}
 
 const PORT = process.env.PORT || 3001
 const HOST = process.env.HOST   // 비우면 모든 주소. 이 맥에서만 받을 때는 127.0.0.1
@@ -48,6 +53,7 @@ const BROADCAST_MS = parseInt(process.env.SOCKET_BROADCAST_INTERVAL_MS) || 300_0
 let aircraftData   = loadAircraftCache()
 let fireData       = loadFiresCache()
 let airportData    = loadAirportsCache()
+let firesCheckedAt = null   // 화재 자료를 실제로 받은 마지막 시각
 let airspaceStatus = getCachedAirspaceStatus() || null   // load from CSV cache on boot
 const debugLog     = []     // 최근 에러/이벤트 캡쳐 (최대 50개)
 function dlog(msg) { debugLog.push(`${new Date().toISOString()} ${msg}`); if (debugLog.length > 50) debugLog.shift() }
@@ -147,6 +153,7 @@ async function doFetchFIRMS() {
     dlog(`fires fetch: ${data.length} items`)
     if (data.length > 0) {
       fireData = deduplicateFires(loadFiresCache())
+      firesCheckedAt = Date.now()
       dlog(`fires after dedup+cache: ${fireData.length}`)
       const bytes = JSON.stringify(fireData).length
       log('Socket', `emit fires:update → ${fireData.length} items (${(bytes / 1024).toFixed(1)} KB) → ${io.engine.clientsCount} clients`)
