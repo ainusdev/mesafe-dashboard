@@ -2,8 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
-const { hongKongLegs, seenLegs, addLegs, findWays, renderWays } = require('../server/lib/routes.js')
-const { layout } = require('../server/lib/pages.js')
+const { hongKongLegs, seenLegs, addLegs, findWays } = require('../server/lib/legs.js'), { renderWays } = require('../server/lib/routes.js'), { resolve, suggest } = require('../server/lib/places.js')
 
 const NOW = Date.UTC(2026, 11, 26, 12), H = 3600_000
 const hk = (list, date = '2026-12-26') => [{ date, list }]
@@ -61,7 +60,7 @@ test('같은 길은 가장 최근 것 하나만 남기고 오래된 것은 버�
   assert.deepEqual(kept.map(l => [l.from, l.at]), [['DXB', NOW - H]])
 })
 
-const draw = (over = {}) => renderWays({ lang: 'ko', siteUrl: 'https://x.test', layout, legs: [], checkedAt: NOW - H, now: NOW, levels: {}, ...over })
+const draw = (over = {}) => renderWays({ lang: 'ko', siteUrl: 'https://x.test', legs: [], checkedAt: NOW - H, now: NOW, levels: {}, ...over })
 test('아무 나라도 미리 고르지 않는다', () => assert.doesNotMatch(draw(), /<option value="[A-Za-z]+"[^>]* selected/))
 test('못 찾았을 때 비행기가 없다고 하지 않는다', () => {
   const html = draw({ from: 'AE', to: 'KR' })
@@ -73,7 +72,7 @@ test('길마다 근거와 언제 확인했는지를 적는다', () => {
   assert.match(html, /두바이.*홍콩.*인천/s); assert.match(html, /EK 382/); assert.match(html, /1시간 전/); assert.match(html, /45분 늦/); assert.match(html, /홍콩공항/); assert.match(html, /좌석/)
 })
 test('수신기가 적은 나라는 그렇다고 밝힌다', () => { assert.match(draw({ from: 'IR', to: 'KR' }), /수신기가 적어/); assert.doesNotMatch(draw({ from: 'AE', to: 'KR' }), /수신기가 적어/) })
-test('주소에 이상한 값을 넣어도 화면에 나오지 않는다', () => assert.doesNotMatch(draw({ from: '<script>x', to: '"><b>' }), /<script>x|"><b>/))
+test('주소에 이상한 값을 넣어도 화면에 나오지 않는다', () => assert.doesNotMatch(draw({ from: '<script>x', to: '"><i>x' }), /<script>x|"><i>x/))
 test('사람이 탈 수 없는 화물기, 군용기, 모르는 항공사는 길의 근거로 쓰지 않는다', () => {
   const t = { KAL9314: ['VHHH', 'RKSI'], KAL607: ['VHHH', 'RKSI'], CPA3280: ['VHHH', 'RKSI'], BOX715: ['VHHH', 'RKSI'] }
   const n = (flight, extra) => seenLegs([plane(flight, 30, 121, 20, { t: 'B77W', ...extra })], t, NOW).length
@@ -84,4 +83,45 @@ test('사람이 탈 수 없는 화물기, 군용기, 모르는 항공사는 길�
 test('지금 있는 나라보다 위험한 이웃 나라로는 보내지 않는다', () => {
   const near = levels => findWays({ from: 'TR', to: 'near', legs: [leg('IST', 'AMM'), leg('IST', 'GYD')], now: NOW, levels }).near.map(l => l.to)
   assert.deepEqual(near({ TR: 2, JO: 3 }), ['GYD']); assert.deepEqual(near({ TR: 3, JO: 3 }), ['AMM', 'GYD'])
+})
+
+test('가려는 곳은 공항 코드, 도시, 나라 어느 것으로 적어도 된다', () => {
+  const at = (s, lang = 'ko') => { const r = resolve(s, lang); return [r.kind, ...(r.airports || []).slice(0, 2)] }
+  assert.deepEqual(at('cdg'), ['airport', 'CDG']); assert.deepEqual(at(' JFK '), ['airport', 'JFK'])
+  assert.deepEqual(at('카트만두'), ['city', 'KTM']); assert.deepEqual(at('Kathmandu', 'en'), ['city', 'KTM']); assert.deepEqual(at('서울'), ['city', 'ICN', 'GMP']); assert.deepEqual(at('도쿄'), ['city', 'NRT', 'HND']); assert.equal(at('시드니')[1], 'SYD')
+  for (const s of ['한국', '대한민국', 'KR', 'South Korea']) assert.deepEqual(at(s), ['country', 'ICN', 'GMP'], s)
+  for (const s of ['미국', 'USA', 'united states']) assert.equal(at(s)[0], 'country', s)
+  assert.equal(at('독일')[0], 'country'); assert.equal(at('이웃 나라')[0], 'near'); assert.equal(at('')[0], 'none')
+  const no = resolve('가나다라', 'ko'); assert.equal(no.kind, 'unknown')
+  assert.ok(resolve('카트만', 'ko').hints.includes('카트만두'), '비슷한 이름을 알려 준다')
+})
+test('한국이 아닌 곳도 길을 찾고, 못 알아들은 곳은 그렇다고 말한다', () => {
+  assert.match(draw({ from: 'AE', to: '런던', legs: [leg('DXB', 'LHR')] }), /두바이.*런던/s)
+  assert.match(draw({ from: 'AE', to: 'JFK', legs: [leg('DXB', 'IST'), leg('IST', 'JFK')] }), /두바이.*이스탄불.*뉴욕/s)
+  assert.match(draw({ from: 'AE', to: '가나다라' }), /찾지 못했습니다/)
+})
+
+test('이름이 같은 도시가 여러 나라에 있으면 큰 쪽만 고르고, 찾기에는 나라를 같이 적는다', () => {
+  assert.ok(!resolve('시드니', 'ko').airports.includes('YQY')); assert.ok(!resolve('런던', 'ko').airports.includes('YXU')); assert.ok(resolve('런던', 'ko').airports.includes('LGW'))
+  const found = suggest('시드니', 'ko'); assert.match(found[0].sub, /오스트레일리아|호주/); assert.ok(found.some(f => /캐나다/.test(f.sub) && f.value === 'YQY'))
+})
+test('적는 도중에도 찾는다: 자음 하나, 받침이 덜 끝난 글자, 영어, 코드', () => {
+  const first = (s, lang = 'ko') => suggest(s, lang).map(f => f.label)
+  assert.ok(first('바').includes('방콕') || first('방').includes('방콕')); assert.ok(first('방ㅋ').includes('방콕')); assert.ok(first('박다').length === 0 || !first('박다').includes('방콕')); assert.ok(first('박').some(l => l.startsWith('바그') || l.startsWith('박')), '바그다드를 적는 중')
+  assert.equal(first('icn')[0], '인천'); assert.ok(first('나리').some(l => l.includes('나리타'))); assert.equal(first('일본')[0], '일본'); assert.equal(first('bang', 'en').includes('Bangkok'), true)
+  assert.ok(suggest('a', 'en').length <= 8); assert.deepEqual(suggest('', 'ko'), []); assert.deepEqual(suggest('<b>zz</b>', 'ko'), [])
+  for (const s of ['도쿄', '런던', '방콕', '시드니', '산호세', 'ist']) for (const f of suggest(s, 'ko')) assert.notEqual(resolve(f.value, 'ko').kind, 'unknown', `${s} → ${f.value}`)
+})
+test('가려는 곳은 누르면 열리고, 맨 위에 찾는 칸, 그 아래에 추천 목록이 있다', () => {
+  const html = draw({}), box = html.slice(html.indexOf('id="pick-to"'), html.lastIndexOf('</details>'))
+  assert.ok(box.indexOf('type="search"') > 0 && box.indexOf('type="search"') < box.indexOf('value="KR"')); assert.ok(box.indexOf('value="KR"') < box.indexOf('value="near"')); assert.match(box, /한국.*인천 ICN/s)
+  assert.match(html, /<input type="hidden" id="to" name="to" value="">/, '미리 골라 둔 곳이 없다'); assert.doesNotMatch(box, /autofocus/)
+  assert.match(draw({ from: 'AE', to: 'KTM', legs: [] }), /id="to-shown">카트만두 KTM</)
+  assert.doesNotMatch(html, /<select|길 찾기<\/button>/, '고르면 바로 결과로 간다'); assert.match(html, /아시아<\/li>/)
+})
+
+test('있는 나라만 골라도 갈 수 있는 곳이 나오고, 확인된 곳은 순서를 바꾸지 않고 표시만 한다', () => {
+  const html = draw({ from: 'AE', to: '', legs: [leg('DXB', 'BKK'), leg('DXB', 'HKG'), leg('HKG', 'ICN')] })
+  assert.match(html, /아랍에미리트에서 길이 확인된 곳/); assert.match(html, /to=TH">태국, 직항 확인</); assert.match(html, /to=KR">한국, 갈아타는 길 확인</)
+  const at = v => html.indexOf(`<button name="to" value="${v}"`); assert.ok(at('KR') < at('JP') && at('JP') < at('TH')); assert.doesNotMatch(html, /일본<\/b><em>/)
 })

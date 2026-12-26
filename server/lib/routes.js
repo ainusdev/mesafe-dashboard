@@ -4,86 +4,17 @@ const fs = require('fs')
 const path = require('path')
 const axios = require('axios')
 const CONFIG = require('../data/routes.json')
-const COUNTRIES = require('../data/countries.json')
 const { layout, esc } = require('./pages')
-const { WAYS } = require('./map')
-const { airports: A, airlines, onPath: PATH } = CONFIG
-const HOUR = 3600_000, RAD = Math.PI / 180, WINDOW = CONFIG.windowHours * HOUR
-const ORDER = Object.keys(A), REGION = COUNTRIES.map(c => c.iso)
-const byIcao = Object.fromEntries(Object.entries(A).map(([iata, a]) => [a.icao, iata]))
-
-// ─── 근거 모으기 ─────────────────────────────────────────────────────────────
-// 구간 하나: from, to, flight, airline, at(확인한 때), proof(airport|seen), state(flown|cancelled), late(분)
-function hongKongLegs(days, arrival) {
-  return days.flatMap(({ date, list }) => list.flatMap(x => {
-    const { no, airline } = x.flight?.[0] || {}, planned = Date.parse(`${date}T${x.time}:00+08:00`)
-    const done = /^(?:At gate|Landed|Dep)\s+(\d\d:\d\d)(?:\s+\((\d\d)\/(\d\d)\/(\d{4})\))?/.exec(x.status || ''), cancelled = /^cancel/i.test(x.status || '')
-    if (!no || !Number.isFinite(planned) || (!done && !cancelled)) return []
-    const at = done ? Date.parse(`${done[2] ? `${done[4]}-${done[3]}-${done[2]}` : date}T${done[1]}:00+08:00`) : planned
-    const stops = arrival ? [...x.origin, 'HKG'] : ['HKG', x.destination[0]]
-    return stops.slice(1).map((to, i) => ({ from: stops[i], to, flight: no, airline: airline || '', at, proof: 'airport', state: done ? 'flown' : 'cancelled', late: done && i === stops.length - 2 ? Math.max(0, Math.round((at - planned) / 60000)) : 0 }))
-  })).filter(l => A[l.from] && A[l.to])
-}
-
-function km([lon1, lat1], [lon2, lat2]) {
-  const a = Math.sin((lat2 - lat1) * RAD / 2) ** 2 + Math.cos(lat1 * RAD) * Math.cos(lat2 * RAD) * Math.sin((lon2 - lon1) * RAD / 2) ** 2
-  return 12742 * Math.asin(Math.sqrt(a))
-}
-function bearing([lon1, lat1], [lon2, lat2]) {
-  const d = (lon2 - lon1) * RAD
-  return Math.atan2(Math.sin(d) * Math.cos(lat2 * RAD), Math.cos(lat1 * RAD) * Math.sin(lat2 * RAD) - Math.sin(lat1 * RAD) * Math.cos(lat2 * RAD) * Math.cos(d)) / RAD
-}
-// 두 공항을 잇는 길 가까이에 있고 그쪽으로 가는가. 공항 바로 옆에서는 돌고 있을 수 있어 방향을 보지 않는다.
-function onPath(p, track, a, b) {
-  const [da, db] = [km(a, p), km(p, b)]
-  if (da + db > km(a, b) * PATH.stretch + PATH.slackKm) return false
-  if (Math.min(da, db) <= PATH.turnKm) return true
-  return Number.isFinite(track) && Math.abs(((track - bearing(p, b)) % 360 + 540) % 360 - 180) <= PATH.maxAngle
-}
-// 사람이 탈 수 있는 편인가. 이름을 아는 여객 항공사만 쓰고, 화물편 번호와 화물기로 쓰는 기종, 기종을 모르는 비행기는 뺀다.
-const cargoNumber = Object.fromEntries(Object.entries(CONFIG.cargo.numbers).map(([k, v]) => [k, new RegExp(`^(?:${v})$`)]))
-function carriesPeople(ac, flight) {
-  const code = flight.slice(0, 3), number = flight.slice(3)
-  return !!airlines[code] && !!ac.t && !(ac.dbFlags & 1) && !CONFIG.cargo.types.includes(ac.t) && !cargoNumber['*'].test(number) && !cargoNumber[code]?.test(number)
-}
-// table: 호출부호 → 공항(ICAO) 목록
-function seenLegs(aircraft, table, now) {
-  return aircraft.flatMap(ac => {
-    const flight = String(ac.flight || '').trim(), stops = table[flight]
-    if (!stops || ac.lat == null || ac.lon == null || ac.alt_baro === 'ground' || ac.seen_pos > 120 || !carriesPeople(ac, flight)) return []
-    const i = stops.findIndex((c, n) => { const [a, b] = [A[byIcao[c]], A[byIcao[stops[n + 1]]]]; return a && b && onPath([ac.lon, ac.lat], ac.track, a.at, b.at) })
-    return i < 0 ? [] : [{ from: byIcao[stops[i]], to: byIcao[stops[i + 1]], flight, airline: flight.slice(0, 3), at: Math.round(now - (ac.seen_pos || 0) * 1000), proof: 'seen', state: 'flown', late: 0 }]
-  })
-}
-// 같은 길, 같은 항공사는 가장 최근 것만 남긴다
-function addLegs(old, fresh, now) {
-  const kept = new Map()
-  for (const l of [...old, ...fresh].sort((x, y) => x.at - y.at)) if (now - l.at <= WINDOW) kept.set([l.from, l.to, l.airline, l.state].join('|'), l)
-  return [...kept.values()]
-}
-
-// ─── 길 찾기 ─────────────────────────────────────────────────────────────────
-const uniq = (list, key) => { const seen = new Set(); return list.filter(x => !seen.has(key(x)) && seen.add(key(x))) }
-const land = iata => A[iata].country
-const far = way => way.reduce((n, l) => n + km(A[l.from].at, A[l.to].at), 0)
-// levels: 나라 → 미국 정부 안내 단계. 4단계(여행 금지)인 나라로는 보내지 않는다.
-function findWays({ from, to, legs, now, levels = {} }) {
-  const recent = legs.filter(l => now - l.at <= WINDOW).sort((a, b) => b.at - a.at), flown = recent.filter(l => l.state === 'flown')
-  const out = flown.filter(l => land(l.from) === from && land(l.to) !== from), safe = iso => (levels[iso] || 0) < 4
-  const direct = uniq(out.filter(l => land(l.to) === to), l => [l.from, l.to, l.airline].join()).map(l => [l])
-  const last = flown.filter(l => land(l.to) === to).sort((a, b) => ORDER.indexOf(a.to) - ORDER.indexOf(b.to))
-  const stops = uniq(out.filter(l => land(l.to) !== to && safe(land(l.to))), l => [l.from, l.to].join())
-    .flatMap(l => { const next = last.find(n => n.from === l.to); return next ? [[l, next]] : [] }).sort((a, b) => far(a) - far(b)).slice(0, CONFIG.maxStops)
-  const nearby = [...REGION, ...CONFIG.nearExtra], rank = iso => levels[iso] || 9
-  const near = uniq(out.filter(l => nearby.includes(land(l.to)) && safe(land(l.to)) && (levels[land(l.to)] || 0) <= (levels[from] || 4)), l => l.to).sort((a, b) => rank(land(a.to)) - rank(land(b.to)) || b.at - a.at).slice(0, CONFIG.maxStops)
-  return { direct, stops, near, cancelled: recent.filter(l => l.state === 'cancelled' && land(l.from) === from) }
-}
+const { WAYS, WORLD } = require('./map')
+const { A, land, nation, country, resolve, suggest } = require('./places')
+const { REGION, HOUR, fresh, hongKongLegs, seenLegs, addLegs, findWays } = require('./legs')
+const { airlines } = CONFIG, RAD = Math.PI / 180
 
 // ─── 화면 ────────────────────────────────────────────────────────────────────
 const T = {
   ko: {
     title: '갈 수 있는 길 찾기', desc: '지금 있는 나라에서 한국이나 다른 나라로 가는 직항과 갈아타는 길, 이웃 나라로 나가는 길을 찾아 줍니다. 실제로 뜬 것이 확인된 비행기만 보여 줍니다.',
-    lead: h => `최근 ${h}시간 동안 실제로 뜬 비행기만 보여 드립니다.`, from: '지금 있는 나라', fromPick: '나라 고르기', to: '가려는 곳', toPick: '목적지 고르기', near: '가까운 나라로 먼저', go: '길 찾기',
+    lead: h => `최근 ${h}시간 동안 실제로 뜬 비행기만 보여 드립니다.`, from: '지금 있는 나라', fromPick: '나라 고르기', to: '가려는 곳', toPick: '목적지 고르기', noPlace: s => `'${s}'을(를) 찾지 못했습니다. 공항 코드(ICN), 도시(방콕), 나라(일본)로 적어 주세요.`, near: '가까운 나라로 먼저', nearSub: '지금 나라보다 위험 단계가 높지 않은 곳', find: '공항 코드, 도시, 나라로 찾기', noFound: '찾지 못했습니다. 공항 코드(ICN), 도시(방콕), 나라(일본)로 적어 주세요.', hasDirect: '직항 확인', hasStop: '갈아타는 길 확인', fromHere: c => `${c}에서 길이 확인된 곳`,
     direct: '직항', directNone: '직항은 확인되지 않았습니다.', stops: '한 번 갈아타는 길', nearH: '가까운 나라로 먼저 나가는 길', cancelled: '결항',
     none: '지금 확인된 길이 없습니다. 비행기가 없다는 뜻은 아닙니다. 항공사나 영사안전콜센터에 물어보세요.', nearNone: '지금 확인된 편이 없습니다. 비행기가 없다는 뜻은 아닙니다.',
     stale: '확인 안 됨. 항공 자료를 최근에 받지 못했습니다. 잠시 뒤에 다시 열어 보세요.', thin: '이 나라는 수신기가 적어, 떠난 비행기가 자료에 안 잡힐 때가 많습니다.',
@@ -94,7 +25,7 @@ const T = {
   },
   en: {
     title: 'Find a way out', desc: 'Direct flights, one-stop routes and flights to neighbouring countries from where you are. Only flights confirmed to have flown.',
-    lead: h => `Only flights that actually flew in the last ${h} hours.`, from: 'Where you are', fromPick: 'Choose a country', to: 'Where you want to go', toPick: 'Choose a destination', near: 'A nearby country first', go: 'Find routes',
+    lead: h => `Only flights that actually flew in the last ${h} hours.`, from: 'Where you are', fromPick: 'Choose a country', to: 'Where you want to go', toPick: 'Choose a destination', noPlace: s => `We could not find "${s}". Try an airport code (ICN), a city (Bangkok) or a country (Japan).`, near: 'A nearby country first', nearSub: 'With an advice level no higher than where you are', find: 'Search by airport code, city or country', noFound: 'Nothing found. Try an airport code (ICN), a city (Bangkok) or a country (Japan).', hasDirect: 'Direct confirmed', hasStop: 'One stop confirmed', fromHere: c => `Confirmed routes from ${c}`,
     direct: 'Direct', directNone: 'No direct flight is confirmed.', stops: 'With one stop', nearH: 'To a nearby country first', cancelled: 'Cancelled',
     none: 'No route is confirmed right now. That does not mean there are no flights. Ask an airline or your embassy.', nearNone: 'No flight is confirmed right now. That does not mean there are none.',
     stale: 'Not confirmed. We have not received flight data recently. Please try again shortly.', thin: 'Few receivers cover this country, so departing flights are often missing from our data.',
@@ -105,46 +36,68 @@ const T = {
   },
 }
 const TABLE_PAGE = 'https://github.com/vradarserver/standing-data'
-const names = Object.fromEntries(['ko', 'en'].map(l => [l, new Intl.DisplayNames(l, { type: 'region', style: 'short' })]))
-const nation = (iso, lang) => COUNTRIES.find(c => c.iso === iso)?.name[lang] || names[lang].of(iso)
 const cities = way => [way[0].from, ...way.map(l => l.to)]
 const title = (way, lang) => cities(way).map(c => A[c][lang]).join(' → ')
+const titleHtml = (way, lang) => cities(way).map(c => `${esc(A[c][lang])} <small>${c}</small>`).join(' → ')
 
 function proof(l, lang, now) {
   const t = T[lang], who = airlines[l.airline]?.[lang] || l.airline, ago = t.ago(Math.round((now - l.at) / 60000))
   const what = l.proof === 'seen' ? t.seen : l.to === 'HKG' ? t.arrive : l.from === 'HKG' ? t.depart : t.via
   return `<span>${esc(who)}${l.proof === 'seen' ? '' : ` ${esc(l.flight)}`}, ${ago} ${what}${l.late >= CONFIG.lateMinutes ? `. <b>${t.late(l.late)}</b>` : ''}</span>`
 }
-const item = (way, lang, now, extra = '') => `<li><strong>${esc(title(way, lang))}</strong>${way.map(l => proof(l, lang, now)).join('')}${extra}</li>`
+const item = (way, lang, now, extra = '') => `<li><strong>${titleHtml(way, lang)}</strong>${way.map(l => proof(l, lang, now)).join('')}${extra}</li>`
 
 // 길 하나만 그린다. 비행기는 그 길에 있는 것만 나온다.
 function wayMap(way, lang) {
-  const t = T[lang], pts = cities(way).map(c => ({ name: A[c][lang], p: WAYS.at(A[c].at) })), xs = pts.map(q => q.p[0]), ys = pts.map(q => q.p[1])
-  const w = Math.min(WAYS.w, Math.max(150, (Math.max(...xs) - Math.min(...xs)) * 1.5, (Math.max(...ys) - Math.min(...ys)) * 2.6)), h = w * .56, clamp = (v, max) => Math.max(0, Math.min(max, v))
-  const x = clamp((Math.min(...xs) + Math.max(...xs) - w) / 2, WAYS.w - w), y = clamp((Math.min(...ys) + Math.max(...ys)) / 2 - h * .56, WAYS.h - h), u = w / 350, n = v => +v.toFixed(1), half = s => 6 + [...s].reduce((sum, ch) => sum + (/[\u3000-\uffff]/.test(ch) ? 7 : 4.2), 0)
+  const V = [WAYS, WORLD].find(v => cities(way).every(c => { const [x, y] = v.at(A[c].at); return x > 0 && x < v.w && y > 0 && y < v.h })); if (!V) return ''
+  const t = T[lang], pts = cities(way).map(c => ({ name: A[c][lang], p: V.at(A[c].at) })), xs = pts.map(q => q.p[0]), ys = pts.map(q => q.p[1])
+  const w = Math.min(V.w, Math.max(V.w * .117, (Math.max(...xs) - Math.min(...xs)) * 1.5, (Math.max(...ys) - Math.min(...ys)) * 2.6)), h = w * .56, clamp = (v, max) => Math.max(0, Math.min(max, v))
+  const x = clamp((Math.min(...xs) + Math.max(...xs) - w) / 2, V.w - w), y = clamp((Math.min(...ys) + Math.max(...ys)) / 2 - h * .56, V.h - h), u = w / 350, n = v => +v.toFixed(1), half = s => 6 + [...s].reduce((sum, ch) => sum + (/[\u3000-\uffff]/.test(ch) ? 7 : 4.2), 0)
   const arcs = way.map((_, i) => { const [a, b] = [pts[i].p, pts[i + 1].p], d = Math.hypot(b[0] - a[0], b[1] - a[1]), c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - d * .22]; return { d: `M${a.map(n).join(' ')}Q${c.map(n).join(' ')} ${b.map(n).join(' ')}`, m: [(a[0] + 2 * c[0] + b[0]) / 4, (a[1] + 2 * c[1] + b[1]) / 4], turn: Math.atan2(b[1] - a[1], b[0] - a[0]) / RAD + 45, long: d > 60 * u } })
-  return `<figure class="way"><svg viewBox="${[x, y, w, h].map(n).join(' ')}" role="img" aria-label="${esc(t.map(title(way, lang)))}"><image href="/photo/${WAYS.key}-day.jpg" width="${WAYS.w}" height="${WAYS.h}" preserveAspectRatio="none"/>${arcs.map(a => `<path d="${a.d}" stroke-width="${n(2.4 * u)}"/>`).join('')}${arcs.filter(a => a.long).map(a => `<text class="jet" transform="translate(${a.m.map(n).join(' ')}) rotate(${Math.round(a.turn)})" font-size="${n(20 * u)}" dy=".36em">✈️</text>`).join('')}${pts.map(q => `<circle cx="${n(q.p[0])}" cy="${n(q.p[1])}" r="${n(4 * u)}" stroke-width="${n(1.6 * u)}"/><text x="${n(Math.max(x + half(q.name) * u, Math.min(x + w - half(q.name) * u, q.p[0])))}" y="${n(q.p[1] + 19 * u)}" font-size="${n(14 * u)}" stroke-width="${n(3 * u)}">${esc(q.name)}</text>`).join('')}</svg><figcaption>${t.photo}</figcaption></figure>`
+  return `<figure class="way"><svg viewBox="${[x, y, w, h].map(n).join(' ')}" role="img" aria-label="${esc(t.map(title(way, lang)))}"><image href="/photo/${V.key}-day.jpg" width="${V.w}" height="${V.h}" preserveAspectRatio="none"/>${arcs.map(a => `<path d="${a.d}" stroke-width="${n(2.4 * u)}"/>`).join('')}${arcs.filter(a => a.long).map(a => `<text class="jet" transform="translate(${a.m.map(n).join(' ')}) rotate(${Math.round(a.turn)})" font-size="${n(20 * u)}" dy=".36em">✈️</text>`).join('')}${pts.map(q => `<circle cx="${n(q.p[0])}" cy="${n(q.p[1])}" r="${n(4 * u)}" stroke-width="${n(1.6 * u)}"/><text x="${n(Math.max(x + half(q.name) * u, Math.min(x + w - half(q.name) * u, q.p[0])))}" y="${n(q.p[1] + 19 * u)}" font-size="${n(14 * u)}" stroke-width="${n(3 * u)}">${esc(q.name)}</text>`).join('')}</svg><figcaption>${t.photo}</figcaption></figure>`
 }
 
+// ─── 고르는 메뉴 ─────────────────────────────────────────────────────────────
+const rows = (items, name) => items.map(i => `<li><button name="${name}" value="${esc(i.value)}" data-n="${esc(i.label)}"${i.on ? ' aria-current="true"' : ''}><b>${esc(i.label)}</b>${i.mark ? `<em>${esc(i.mark)}</em>` : ''}${i.sub ? `<small>${esc(i.sub)}</small>` : ''}</button></li>`).join('')
+function picker({ name, label, ask, value, shown, groups, find }) {
+  const menu = groups.map(g => `${g.title ? `<li class="head">${esc(g.title)}</li>` : ''}${rows(g.items.map(i => ({ ...i, on: i.value === value })), name)}`).join('')
+  return `<div class="field"><span id="${name}-label">${label}</span><input type="hidden" id="${name}" name="${name}" value="${esc(value)}"><details class="pick" id="pick-${name}" name="pick"><summary aria-labelledby="${name}-label ${name}-shown"><span id="${name}-shown"${shown ? '' : ' class="ask"'}>${esc(shown || ask)}</span></summary><div class="menu">${find ? `<input type="search" id="q" name="q" maxlength="60" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" placeholder="${find}" aria-label="${find}">` : ''}<ul>${menu}</ul></div></details></div>`
+}
+// 고르면 바로 결과로 간다. 있는 나라는 이 기기에만 적어 둔다. 자바스크립트가 꺼져 있으면 목록의 단추가 그대로 양식을 보낸다.
+const PICK_JS = lang => `{const $=i=>document.getElementById(i),f=document.querySelector('.find'),a=$('from'),b=$('to'),q=$('q'),L=q.nextElementSibling,all=L.innerHTML;let k=0;q.removeAttribute('name');
+const show=(n,v,t)=>{$(n).value=v;const s=$(n+'-shown');s.textContent=t;s.className='';$('pick-'+n).open=false},go=()=>{if(b.value&&!a.value){$('pick-from').open=true;$('pick-from').scrollIntoView({block:'center'});return}location.href='/${lang}/ways?'+new URLSearchParams([['from',a.value],['to',b.value]].filter(x=>x[1]))};
+try{const s=!a.value&&localStorage.mesafeMe,o=s&&[...f.querySelectorAll('button[name=from]')].find(o=>o.value===s);if(o)show('from',s,o.dataset.n)}catch{}
+f.addEventListener('click',e=>{const o=e.target.closest('button[name]');if(!o)return;e.preventDefault();show(o.name,o.value,o.dataset.n);if(o.name==='from')try{localStorage.mesafeMe=o.value}catch{}go()});
+f.addEventListener('submit',e=>{e.preventDefault();const v=q.value.trim();if(v){show('to',v,v);go()}});
+q.addEventListener('input',()=>{const n=++k,v=q.value.trim();if(!v){L.innerHTML=all;return}fetch('/${lang}/places?q='+encodeURIComponent(v)).then(r=>r.ok?r.text():Promise.reject()).then(h=>{if(n===k)L.innerHTML=h}).catch(()=>{})});
+document.addEventListener('click',e=>{if(!e.target.closest('.pick'))document.querySelectorAll('.pick[open]').forEach(d=>{d.open=false})})}`
+
 function renderWays({ lang, siteUrl, legs, checkedAt, now, levels = {}, from, to }) {
-  const t = T[lang], me = REGION.includes(from) ? from : '', goal = CONFIG.to.includes(to) ? to : '', known = checkedAt && now - checkedAt <= CONFIG.staleHours * HOUR
-  const option = (v, label, on) => `<option value="${v}"${v && v === on ? ' selected' : ''}>${esc(label)}</option>`
+  const t = T[lang], me = REGION.includes(from) ? from : '', goal = resolve(to, lang), known = fresh(checkedAt, now), raw = String(to || '').trim().slice(0, 60), typed = { near: t.near, country: goal.label, airport: `${goal.label} ${goal.airports?.[0]}` }[goal.kind] || raw
   const sorted = [...REGION].sort((a, b) => nation(a, lang).localeCompare(nation(b, lang), lang))
-  const form = `<form class="find" action="/${lang}/ways"><label>${t.from}<select id="me" name="from" required>${option('', t.fromPick)}${sorted.map(c => option(c, nation(c, lang), me)).join('')}</select></label>
-<label>${t.to}<select name="to" required>${option('', t.toPick)}${CONFIG.to.map(c => option(c, c === 'near' ? t.near : nation(c, lang), goal)).join('')}</select></label><button data-ev="find_way">${t.go}</button></form>
-<script>{const m=document.getElementById('me');try{if(!m.value)m.value=localStorage.mesafeMe||'';if(m.selectedIndex<0)m.value='';m.onchange=()=>{localStorage.mesafeMe=m.value}}catch{}}</script>`
+  // 길이 확인된 곳은 표시만 한다. 위로 올리면 나머지는 못 간다는 뜻으로 읽힌다.
+  const mark = c => { if (!me || !known || c === me) return ''; const w = findWays({ from: me, to: c, legs, now, levels }); return c === 'near' ? '' : w.direct.length ? t.hasDirect : w.stops.length ? t.hasStop : '' }
+  const wanted = CONFIG.suggest.map(g => ({ title: g.title[lang], items: g.to.map(c => (c === 'near' ? { value: c, label: t.near, sub: t.nearSub } : { ...country(c, lang), mark: mark(c) })) }))
+  const form = `<form class="find" action="/${lang}/ways"><button class="trap" tabindex="-1" aria-hidden="true"></button>
+${picker({ name: 'from', label: t.from, ask: t.fromPick, value: me, shown: me && nation(me, lang), groups: [{ items: sorted.map(c => country(c, lang)) }] })}
+${picker({ name: 'to', label: t.to, ask: t.toPick, value: goal.kind === 'none' ? '' : raw, shown: typed, groups: wanted, find: t.find })}</form>
+<script>${PICK_JS(lang)}</script>`
   const list = (ways, extra = () => '') => `<ul class="ways">${ways.map(w => item(w, lang, now, extra(w))).join('')}</ul>`
+  const level = ([l]) => (levels[land(l.to)] ? `<span>${esc(nation(land(l.to), lang))}, ${t.level(levels[land(l.to)])}</span>` : '')
+  const nearby = (w, always) => (w.near.length || always ? `<h2>${t.nearH}</h2>${w.near.length ? list(w.near.map(l => [l]), level) : `<p>${t.nearNone}</p>`}` : '')
   const answer = () => {
+    if (goal.kind === 'unknown') return `<p class="big">${t.noPlace(esc(typed))}</p>${goal.hints.length ? `<p class="go">${goal.hints.map(h => `<a href="/${lang}/ways?from=${me}&amp;to=${encodeURIComponent(h)}">${esc(h)}</a>`).join('')}</p>` : ''}`
     if (!known) return `<p class="big">${t.stale}</p>`
-    const w = findWays({ from: me, to: goal, legs, now, levels }), best = goal === 'near' ? w.near.map(l => [l])[0] : w.direct[0] || w.stops[0]
-    const level = ([l]) => (levels[land(l.to)] ? `<span>${esc(nation(land(l.to), lang))}, ${t.level(levels[land(l.to)])}</span>` : '')
-    const main = goal === 'near' ? '' : !best ? `<p class="big">${t.none}</p>` : `<h2>${t.direct}</h2>${w.direct.length ? list(w.direct) : `<p>${t.directNone}</p>`}${w.stops.length ? `<h2>${t.stops}</h2>${list(w.stops)}` : ''}`
-    const near = w.near.length || goal === 'near' ? `<h2>${t.nearH}</h2>${w.near.length ? list(w.near.map(l => [l]), level) : `<p>${t.nearNone}</p>`}` : ''
-    const gone = w.cancelled.length ? `<h2>${t.cancelled}</h2><ul class="ways">${w.cancelled.map(l => `<li><strong>${esc(title([l], lang))}</strong><span>${esc(airlines[l.airline]?.[lang] || l.airline)} ${esc(l.flight)}</span></li>`).join('')}</ul>` : ''
-    return `${CONFIG.thin.includes(me) ? `<p class="note">${t.thin}</p>` : ''}${best ? wayMap(best, lang) : ''}${main}${near}${gone}`
+    const near = goal.kind === 'near', w = findWays({ from: me, to: near ? 'near' : goal.airports, legs, now, levels }), best = near ? w.near.map(l => [l])[0] : w.direct[0] || w.stops[0]
+    const main = near ? '' : !best ? `<p class="big">${t.none}</p>` : `<h2>${t.direct}</h2>${w.direct.length ? list(w.direct) : `<p>${t.directNone}</p>`}${w.stops.length ? `<h2>${t.stops}</h2>${list(w.stops)}` : ''}`
+    const gone = w.cancelled.length ? `<h2>${t.cancelled}</h2><ul class="ways">${w.cancelled.map(l => `<li><strong>${titleHtml([l], lang)}</strong><span>${esc(airlines[l.airline]?.[lang] || l.airline)} ${esc(l.flight)}</span></li>`).join('')}</ul>` : ''
+    return `${CONFIG.thin.includes(me) ? `<p class="note">${t.thin}</p>` : ''}${best ? wayMap(best, lang) : ''}${main}${nearby(w, near)}${gone}`
   }
-  const start = () => { const ok = known ? sorted.filter(c => { const w = findWays({ from: c, to: 'KR', legs, now, levels }); return w.direct.length || w.stops.length }) : []; return ok.length ? `<h2>${t.open}</h2><p class="go">${ok.map(c => `<a href="/${lang}/ways?from=${c}&amp;to=KR">${esc(nation(c, lang))}</a>`).join('')}</p>` : '' }
-  const body = `<h1>${t.title}</h1><p class="lead">${t.lead(CONFIG.windowHours)}</p>${form}${me && goal ? answer() : start()}
+  const links = (head, items) => (items.length ? `<h2>${esc(head)}</h2><p class="go">${items.map(([f, c, name]) => `<a href="/${lang}/ways?from=${f}&amp;to=${c}">${esc(name)}</a>`).join('')}</p>` : '')
+  // 어디로 갈지 모르면 지금 있는 나라만 골라도 갈 수 있는 곳이 나온다
+  const fromHere = () => { const ok = wanted.flatMap(g => g.items).filter(i => i.mark); return !known ? `<p class="big">${t.stale}</p>` : `${links(t.fromHere(nation(me, lang)), ok.map(i => [me, i.value, `${i.label}, ${i.mark}`]))}${nearby(findWays({ from: me, to: 'near', legs, now, levels }), true)}` }
+  const start = () => links(t.open, known ? sorted.filter(c => { const w = findWays({ from: c, to: 'KR', legs, now, levels }); return w.direct.length || w.stops.length }).map(c => [c, 'KR', nation(c, lang)]) : [])
+  const body = `<h1>${t.title}</h1><p class="lead">${t.lead(CONFIG.windowHours)}</p>${form}${!me ? start() : goal.kind === 'none' ? fromHere() : answer()}
 <h2>${t.before}</h2><ul class="checks">${t.checks.map(c => `<li>${c}</li>`).join('')}</ul><p class="go">${t.help}</p>
 <p class="note">${t.source(CONFIG.hongKong.credit, TABLE_PAGE)}</p><p class="go"><a data-ev="open_map" href="/map?lang=${lang}">${t.all}</a></p>`
   return layout({ lang, path: '/ways', title: `${t.title} | MESAFE`, desc: t.desc, siteUrl, body })
@@ -184,7 +137,12 @@ function createRoutes({ file, tableDir, get = ask, log = () => {}, clock = Date.
   }
 }
 
+const last = v => [].concat(v || '').filter(s => typeof s === 'string' && s.trim()).pop() || ''
 function mountWays(app, getState, { siteUrl }) {
-  for (const lang of Object.keys(T)) app.get(`/${lang}/ways`, (req, res) => res.set('Cache-Control', 'public, max-age=120').type('html').send(renderWays({ lang, siteUrl, now: Date.now(), from: req.query.from, to: req.query.to, ...getState() })))
+  for (const lang of Object.keys(T)) {
+    app.get(`/${lang}/ways`, (req, res) => res.set('Cache-Control', 'public, max-age=120').type('html').send(renderWays({ lang, siteUrl, now: Date.now(), from: last(req.query.from), to: last(req.query.q) || last(req.query.to), ...getState() })))
+    // 적는 동안 찾기. 적은 말은 저장하지 않는다.
+    app.get(`/${lang}/places`, (req, res) => res.set({ 'Cache-Control': 'public, max-age=86400', 'X-Robots-Tag': 'noindex' }).type('html').send(rows(suggest(last(req.query.q), lang), 'to') || `<li class="none">${T[lang].noFound}</li>`))
+  }
 }
-module.exports = { hongKongLegs, seenLegs, addLegs, findWays, renderWays, createRoutes, mountWays }
+module.exports = { renderWays, createRoutes, mountWays }

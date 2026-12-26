@@ -3,13 +3,13 @@ const fs = require('fs')
 const path = require('path')
 const axios = require('axios')
 const { log } = require('./logger')
-const { HOME, WAYS, viewOf, photoUrl } = require('./map')
+const { HOME, WAYS, WORLD, viewOf, photoUrl } = require('./map')
 const COUNTRIES = require('../data/countries.json')
 const download = url => axios.get(url, { responseType: 'arraybuffer', timeout: 60000, headers: { 'User-Agent': 'mesafe-dashboard' } }).then(r => Buffer.from(r.data))
 const isJpeg = b => b.length > 5000 && b[0] === 255 && b[1] === 216
 
 function mountPhotos(app, { dir = path.join(__dirname, '..', 'cache', 'photos'), get = download } = {}) {
-  const views = Object.fromEntries([HOME, WAYS, ...COUNTRIES.map(viewOf)].map(v => [v.key, v])), busy = new Map()
+  const views = Object.fromEntries([HOME, WAYS, WORLD, ...COUNTRIES.map(viewOf)].map(v => [v.key, v])), busy = new Map()
   const load = (view, kind) => {
     const file = path.join(dir, `${view.key}-${kind}.jpg`)
     if (fs.existsSync(file)) return Promise.resolve(file)

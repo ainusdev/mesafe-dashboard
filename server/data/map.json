@@ -2,9 +2,10 @@
   "photo": { "url": "https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi", "day": "BlueMarble_ShadedRelief_Bathymetry", "night": "VIIRS_Black_Marble", "scale": 1.25, "credit": "https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api" },
   "home": { "west": 0, "east": 88, "south": 9.5, "north": 50, "width": 1280 },
   "ways": { "west": -12, "east": 150, "south": -5, "north": 62, "width": 1280 },
+  "world": { "west": -180, "east": 180, "south": -56, "north": 72, "width": 1280 },
   "country": { "width": 1280, "height": 480, "phoneWidth": 624, "minDegrees": 3 },
   "twilight": { "from": 1, "to": -15, "steps": 16, "blur": 13 },
-  "labels": { "TR": [32.6, 39.1], "SY": [38.6, 36.1], "LB": [35.3, 33.7], "IL": [34.9, 30.5], "JO": [37.2, 30.2], "IQ": [43.2, 32.2], "IR": [53.4, 32.9], "KW": [47.7, 29.3], "BH": [50.5, 26.1], "QA": [51.3, 25.1], "AE": [53.8, 23.4], "OM": [56.2, 20.8], "SA": [42.4, 22.4], "YE": [48.4, 16.3] },
+  "labels": { "TR": [32.6, 39.1], "SY": [38.6, 36.1], "LB": [35.3, 33.7], "IL": [33.3, 32.3], "JO": [36.7, 29.8], "IQ": [43.2, 32.2], "IR": [53.4, 32.9], "KW": [47.7, 29.3], "BH": [50.5, 26.1], "QA": [51.3, 25.1], "AE": [53.8, 23.4], "OM": [56.2, 20.8], "SA": [42.4, 22.4], "YE": [48.4, 16.3] },
   "labelLeft": ["LB", "IL", "BH"],
   "short": { "ko": { "SA": "사우디", "AE": "UAE" }, "en": { "AE": "UAE", "SA": "Saudi Arabia" } },
   "planes": { "earth": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg", "night": "/photo/home-night.jpg", "view": [[31, 12], [61, 41]], "size": [[3, 0.3], [4, 0.4], [5, 0.66], [7, 0.9], [9, 1.1]], "nameZoom": 6 }

@@ -7,6 +7,10 @@ const fs = require('fs')
 const path = require('path')
 const { renderOsint, newsList, strikeName, isFresh } = require('./osint')
 const { HOME, viewOf, renderMap } = require('./map')
+const CITIES = require('../data/cities.json')
+const ROUTES = require('../data/routes.json')
+const { A, land } = require('./places')
+const { km, fresh: freshLegs, departures } = require('./legs')
 const CSS = fs.readFileSync(path.join(__dirname, 'page.css'), 'utf8')
 
 const HOUR = 3600_000
@@ -23,14 +27,14 @@ const T = {
     warn: 'This is not an official warning system. Follow your government and local authorities.',
     what: 'What a heat spot means', whatText: 'Satellites report places that are hotter than their surroundings. In this region many are gas flares at oil and gas fields, farm burning or industry. A heat spot alone does not mean an attack.',
     list: 'Strongest heat spots', time: 'Detected (UTC)', power: 'Power (MW)', place: 'Nearest airport', near: (d, a) => `${d} km from ${a}`, none: '-',
-    airports: 'Main airports', airportNote: 'We do not confirm whether an airport is open. Check with your airline.',
+    airports: 'Airports', airportNote: h => `From the last ${h} hours. An airport with no confirmed flight is not necessarily closed. Check with your airline before you travel.`, portSeen: (m, n) => `A flight left ${m < 60 ? `${Math.max(1, m)} min` : `${Math.round(m / 60)} h`} ago, ${n} ${n === 1 ? 'destination' : 'destinations'}`, portNone: 'No departing flight confirmed', portStale: 'Not confirmed. We have not received flight data recently.',
     official: 'Official travel advice', links: [['US Department of State', 'https://travel.state.gov/'], ['UK foreign travel advice', 'https://www.gov.uk/foreign-travel-advice']],
     map: 'Aircraft map', ways: 'Find a way out', all: 'All countries', index: 'Middle East safety by country', indexDesc: 'Satellite heat spots, airports and official travel advice for 14 Middle East countries.', tg: 'Telegram alerts', coffee: 'Buy me a coffee', support: 'This site is free. Its maker pays for the server and the domain. If it helped you, you can chip in.',
     share: 'Share', copied: 'Copied', about: 'About', privacy: 'Privacy', contact: 'Report a mistake', source: 'Source code',
     stamp: d => `${d.toISOString().slice(5, 10).replace('-', '/')} ${d.toISOString().slice(11, 13)}:00 UTC`, live: (n, a, b, s) => `${n}: ${a} news reports, ${b} rumors (${s})`,
     counts: (a, b, c) => `Last 24 hours: ${a} news reports, ${b} rumors (unconfirmed), ${c} heat spots`, other: '한국어',
-    cols: ['Country', 'US advice', 'News reports', 'Rumors', 'Heat spots'], unk: 'not confirmed', note: 'Dots show the US State Department travel advice level. Your own government may advise differently.', noteOne: 'The level is from the US State Department. Your own government may advise differently.',
-    hitsH: 'Where attacks were reported', hitsNote: 'Red pins are cities that news outlets named in attack reports in the last 24 hours. A pin marks the city, not the exact spot, and we have not checked the reports ourselves.', hitsStopped: 'A white pin means the attack was reported as intercepted.', hitsNone: 'We found no news headline in the last 24 hours that names an attacked city. That does not mean there were no attacks.', hitsUnknown: 'Attack reports: not confirmed. The news feed has not answered recently.',
+    cols: ['Country', 'US advice', 'News reports', 'Rumors', 'Heat spots'], unk: 'not confirmed', noteOne: 'The level is from the US State Department. Your own government may advise differently.',
+    hitsH: 'Where attacks were reported', hitsNote: 'Red circles are cities that news outlets named in attack reports in the last 24 hours. We do not know the exact spot, and we have not checked the reports ourselves.', hitsStopped: 'A white circle means the attack was reported as intercepted.', hitsNone: 'We found no news headline in the last 24 hours that names an attacked city. That does not mean there were no attacks.', hitsUnknown: 'Attack reports: not confirmed. The news feed has not answered recently.',
     step: (n, words) => words, fresh: 'Latest reports', freshUnknown: 'Latest reports: not confirmed. The news feed has not answered recently.', freshNone: 'No new reports in the last 24 hours.', byCountry: 'By country', rep: n => `News <b>${n}</b>`, rum: n => `Rumors ${n}`,
   },
   ko: {
@@ -43,15 +47,15 @@ const T = {
     warn: '공식 경보가 아닙니다. 외교부와 현지 당국의 안내를 따르세요.',
     what: '열점이란?', whatText: '주변보다 뜨거운 곳을 위성이 찾아낸 것입니다. 이 지역에서는 유전의 가스 불꽃, 농지 소각, 공장인 경우가 많습니다. 열점만으로 공격이라고 볼 수 없습니다.',
     list: '가장 강한 열점', time: '발견 시각 (UTC)', power: '세기 (MW)', place: '가까운 공항', near: (d, a) => `${a}에서 ${d}km`, none: '-',
-    airports: '주요 공항', airportNote: '공항이 열려 있는지는 확인해 드리지 않습니다. 항공사에 확인하세요.',
+    airports: '공항', airportNote: h => `최근 ${h}시간 자료입니다. 확인하지 못했다고 공항이 닫힌 것은 아닙니다. 타기 전에 항공사에 확인하세요.`, portSeen: (m, n) => `${m < 60 ? `${Math.max(1, m)}분` : `${Math.round(m / 60)}시간`} 전에 뜬 비행기 확인, ${n}곳으로`, portNone: '뜬 비행기를 확인하지 못했습니다', portStale: '확인 안 됨. 항공 자료를 최근에 받지 못했습니다.',
     official: '공식 안전 정보', links: [['외교부 해외안전여행', 'https://www.0404.go.kr/'], ['영사안전콜센터(24시간) +82-2-3210-0404', 'tel:+82-2-3210-0404']],
-    map: '비행기 지도', ways: '갈 수 있는 길 찾기', all: '모든 나라', index: '중동 나라별 상황', indexDesc: '중동 14개 나라의 위성 열점, 공항, 공식 안전 정보를 모았습니다.', tg: '텔레그램 알림', coffee: '커피 한 잔 보내기', support: '이 사이트는 무료입니다. 서버와 도메인 비용은 만든 사람이 냅니다. 도움이 됐다면 조금 보태 주세요.',
+    map: '비행기 지도', ways: '갈 수 있는 길 찾기', all: '모든 나라', index: '중동 나라별 상황', indexDesc: '중동 14개 나라의 위성 열점, 공항, 공식 안전 정보를 모았습니다.', tg: '텔레그램 알림', coffee: '커피 한 잔 보내기', support: 'MESAFE는 무료입니다. 서버와 도메인 비용은 만든 사람이 냅니다. 도움이 됐다면 커피 한 잔으로 응원해 주세요.',
     share: '공유하기', copied: '복사했어요', about: '소개', privacy: '개인정보 안내', contact: '틀린 내용 알리기', source: '소스 코드',
     stamp: d => { const k = new Date(d.getTime() + 9 * HOUR).toISOString(); return `${k.slice(5, 10).replace('-', '/')} ${k.slice(11, 13)}시 한국시간` }, live: (n, a, b, s) => `${n}: 언론 보도 ${a}건, 루머 ${b}건 (${s})`,
     counts: (a, b, c) => `최근 24시간: 언론 보도 ${a}, 루머 ${b}(미확인), 위성 열점 ${c}`, other: 'English',
-    cols: ['나라', '미국 정부 안내', '언론 보도', '루머', '열점'], unk: '확인 안 됨', note: '색 점은 미국 국무부 여행 안내 단계입니다. 한국 외교부 경보와 다를 수 있습니다.', noteOne: '단계는 미국 국무부 기준입니다. 한국 외교부 경보와 다를 수 있습니다.',
-    hitsH: '공격이 보도된 곳', hitsNote: '빨간 핀은 최근 24시간 동안 언론이 공격을 보도한 도시입니다. 정확한 지점이 아닙니다. 저희가 직접 확인한 것도 아닙니다.', hitsStopped: '흰 핀은 막아 냈다고 보도된 곳입니다.', hitsNone: '최근 24시간 뉴스 제목에서 공격받은 도시 이름을 찾지 못했습니다. 공격이 없었다는 뜻은 아닙니다.', hitsUnknown: '공격 보도: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.',
-    step: (n, words) => `${n}단계 ${{ 1: '일반 주의', 2: '주의 강화', 3: '여행 재고', 4: '여행 금지' }[n] || words}`, fresh: '방금 들어온 보도', freshUnknown: '새 보도: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.', freshNone: '최근 24시간 동안 새 보도가 없습니다.', byCountry: '나라별', rep: n => `보도 <b>${n}</b>`, rum: n => `루머 ${n}`,
+    cols: ['나라', '미국 정부 안내', '언론 보도', '루머', '열점'], unk: '확인 안 됨', noteOne: '단계는 미국 국무부 기준입니다. 한국 외교부 경보와 다를 수 있습니다.',
+    hitsH: '공격이 보도된 곳', hitsNote: '붉은 원은 최근 24시간 동안 언론이 공격을 보도한 도시입니다. 정확한 지점은 모릅니다. 저희가 직접 확인한 것도 아닙니다.', hitsStopped: '흰 원은 막아 냈다고 보도된 곳입니다.', hitsNone: '최근 24시간 뉴스 제목에서 공격받은 도시 이름을 찾지 못했습니다. 공격이 없었다는 뜻은 아닙니다.', hitsUnknown: '공격 보도: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.',
+    step: (n, words) => `${n}단계 ${{ 1: '일반 주의', 2: '주의 강화', 3: '여행 재고', 4: '여행 금지' }[n] || words}`, fresh: '새로 들어온 보도', freshUnknown: '새 보도: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.', freshNone: '최근 24시간 동안 새 보도가 없습니다.', byCountry: '나라별', rep: n => `보도 <b>${n}</b>`, rum: n => `루머 ${n}`,
   },
 }
 
@@ -68,10 +72,9 @@ function inRing([x, y], ring) {
 const inPoly = (p, [outer, ...holes]) => inRing(p, outer) && !holes.some(h => inRing(p, h))
 const countryOf = p => COUNTRIES.find(c => c.polys.some(poly => inPoly(p, poly))) || null
 
-function km([lon1, lat1], [lon2, lat2]) {
-  const r = Math.PI / 180, a = Math.sin((lat2 - lat1) * r / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lon2 - lon1) * r / 2) ** 2
-  return 12742 * Math.asin(Math.sqrt(a))
-}
+// 이 나라 안이거나, 어느 나라 땅에도 안 들면 국경에서 가까운 곳
+const belongs = (p, country) => { const c = countryOf(p); return c ? c === country : country.polys.flat(2).some(q => km(p, q) < 60) }
+const townsOf = (country, lang) => { const ports = Object.keys(A).filter(k => land(k) === country.iso); return (CITIES[country.iso] || []).map(c => ({ name: c[lang], at: c.at, airport: ports.some(k => km(A[k].at, c.at) < 45) })) }
 
 // 방문 집계와 버튼 누름. 유럽에서는 쿠키를 쓰지 않는다.
 const ANALYTICS = `<script async src="https://www.googletagmanager.com/gtag/js?id=${SITE.googleAnalyticsId}"></script>
@@ -115,11 +118,11 @@ ${secret ? '' : ANALYTICS}</body></html>`
 
 const tgButton = (t, name, iso) => (name ? `<a data-ev="open_telegram" href="https://t.me/${esc(name)}${iso ? `?start=${iso}` : ''}" rel="noopener">${t.tg}</a>` : '')
 
-function renderCountry({ country, lang, fires, airports, checkedAt, now, siteUrl, osint, botName }) {
+function renderCountry({ country, lang, fires, airports, checkedAt, now, siteUrl, osint, botName, legs = [], legsAt }) {
   const t = T[lang], name = country.name[lang]
   const known = checkedAt && now - checkedAt <= FRESH_MS
   const state = { fires, firesCheckedAt: checkedAt, osint }, sum = osint && summarize(country, state, now)
-  const mine = airports.filter(a => a.country === country.iso && a.iata && a.type === 'large_airport')
+  const ports = portList(country, { lang, legs, legsAt, now })
   const hubs = airports.filter(a => a.iata && a.type !== 'small_airport')
   const spots = known ? fires.filter(f => now - f.acqTimestamp <= 24 * HOUR && countryOf(f.coords) === country) : []
   const top = [...spots].sort((a, b) => (b.frp || 0) - (a.frp || 0)).slice(0, 10)
@@ -128,17 +131,25 @@ function renderCountry({ country, lang, fires, airports, checkedAt, now, siteUrl
     const n = nearest(f.coords)
     return `<tr><td>${new Date(f.acqTimestamp).toISOString().slice(5, 16).replace('T', ' ')}</td><td>${Math.round(f.frp || 0)}</td><td>${n ? t.near(Math.round(n.d), esc(n.a.iata)) : t.none}</td></tr>`
   }).join('')
-  const strikes = osint && isFresh('reports', osint.reportsAt, now) ? osint.strikes || [] : []
-  const hero = { small: true, title: name, line: stepText(t, sum?.advice).replace(/class="s s\d"/, 'class="s"'), map: renderMap({ view: viewOf(country), lang, now, countries: COUNTRIES, strikes }) }
-  const body = `<p class="note">${t.noteOne} ${t.warn}${hero.map.includes('class="hit ') ? ` ${pinNote(t, strikes)}` : ''}</p>
+  const heard = osint && isFresh('reports', osint.reportsAt, now), strikes = heard ? (osint.strikes || []).filter(s => belongs(s.coords, country)) : []
+  const hero = { small: true, title: name, line: stepText(t, sum?.advice).replace(/class="s s\d"/, 'class="s"'), map: renderMap({ view: viewOf(country), lang, now, countries: COUNTRIES, strikes, cities: townsOf(country, lang) }) }
+  const body = `<p class="note">${t.noteOne} ${t.warn}</p>
 <p class="go"><a data-ev="open_ways" href="/${lang}/ways?from=${country.iso}">${t.ways}</a>${tgButton(t, botName, country.iso)}</p>
-${osint ? renderOsint({ ...osint, lang, now }) : ''}
+${ports}
+${osint ? `<h2>${t.hitsH}</h2>${!heard ? `<p>${t.hitsUnknown}</p>` : strikes.length ? `<p class="note">${pinNote(t, strikes)}</p>${newsList(strikes, { lang, now, head: s => strikeName(s, lang) })}` : `<p>${t.hitsNone}</p>`}${renderOsint({ ...osint, lang, now })}` : ''}
 <h2>${t.what}</h2><p>${known ? t.count(spots.length) : t.unknown}${known ? ` <span class="muted">${t.checked(Math.max(0, Math.round((now - checkedAt) / 60000)))}</span>` : ''}</p><p>${t.whatText}</p>
 ${rows ? `<table><tr><th>${t.time}</th><th>${t.power}</th><th>${t.place}</th></tr>${rows}</table>` : ''}
-${mine.length ? `<h2>${t.airports}</h2><ul class="plain">${mine.map(a => `<li>${esc(a.name)} (${esc(a.iata)})${a.municipality ? `, ${esc(a.municipality)}` : ''}</li>`).join('')}</ul><p class="muted">${t.airportNote}</p>` : ''}
 <h2>${t.official}</h2><ul class="plain">${t.links.map(([l, u]) => `<li><a href="${u}" rel="noopener">${l}</a></li>`).join('')}</ul>
 <p class="go"><a href="/${lang}">${t.all}</a></p>`
   return layout({ lang, path: `/${country.slug}`, title: t.title(name), ogTitle: sum && sum.reported !== null ? t.live(name, sum.reported, sum.rumor, t.stamp(new Date(now))) : undefined, desc: t.desc(name), siteUrl, body, hero, summary: osint && summaryText({ country, lang, state, now, siteUrl }) })
+}
+
+// 공항마다 마지막으로 뜬 것이 확인된 비행기. 이름을 직접 확인한 공항과, 뜬 비행기가 있는 공항을 보여 준다.
+function portList(country, { lang, legs, legsAt, now }) {
+  const t = T[lang], left = Object.fromEntries(Object.keys(A).filter(k => land(k) === country.iso).map(k => [k, departures(k, legs, now)]))
+  const shown = Object.keys(left).filter(k => ROUTES.airports[k] || left[k].at).sort((a, b) => left[b].to.length - left[a].to.length).slice(0, ROUTES.maxPorts)
+  const row = k => { const d = left[k], name = `<strong>${esc(A[k][lang])} <small>${k}</small></strong>`; return d.at ? `<li><details><summary>${name}<span>${t.portSeen(Math.round((now - d.at) / 60000), d.to.length)}</span></summary><p>${d.to.map(c => esc(A[c][lang])).join(', ')}</p></details></li>` : `<li>${name}<span>${t.portNone}</span></li>` }
+  return `<h2>${t.airports}</h2>${freshLegs(legsAt, now) ? `<ul class="ways ports">${shown.map(row).join('')}</ul><p class="muted">${t.airportNote(ROUTES.windowHours)}</p>` : `<p>${t.portStale}</p>`}`
 }
 
 // 한 나라의 한 줄. 자료를 못 받은 칸은 0 이 아니라 null 이다.
@@ -176,8 +187,8 @@ function renderIndex({ lang, siteUrl, rows, botName, now, news, strikes }) {
   const latest = !news ? `<p>${t.freshUnknown}</p>` : fresh.length ? newsList(fresh, { lang, now, countries: true }) : `<p>${t.freshNone}</p>`
   const hits = !strikes ? `<p>${t.hitsUnknown}</p>` : strikes.length ? `<p class="note">${pinNote(t, strikes)}</p>${newsList(strikes, { lang, now, head: s => strikeName(s, lang) })}` : `<p>${t.hitsNone}</p>`
   const at = now || Date.now(), hero = { title: t.h1, line: placePicker(t, lang), map: renderMap({ view: HOME, lang, now: at, countries: COUNTRIES, labels: true, strikes: strikes || [], levels: Object.fromEntries(COUNTRIES.map(c => [c.iso, levelOf(line(c).advice)])) }) }
-  const body = `<p class="note">${t.note} ${t.warn}</p><p class="go"><a data-ev="open_ways" href="/${lang}/ways">${t.ways}</a>${tgButton(t, botName)}</p>
-<div class="cols"><section><h2>${t.hitsH}</h2>${hits}<h2>${t.fresh}</h2>${latest}</section><section><h2>${t.byCountry}</h2>${list}</section></div>`
+  const body = `<p class="note">${t.warn}</p><p class="go"><a data-ev="open_ways" href="/${lang}/ways">${t.ways}</a>${tgButton(t, botName)}</p>
+<div class="cols"><section><h2>${t.hitsH}</h2>${hits}<h2>${t.fresh}</h2>${latest}</section><section><h2>${t.byCountry}</h2><p class="note">${t.noteOne}</p>${list}</section></div>`
   return layout({ lang, path: '', title: `${t.index} | MESAFE`, desc: t.indexDesc, siteUrl, body, hero, summary: rows && now ? indexText({ lang, rows, now, siteUrl }) : '' })
 }
 
@@ -198,7 +209,7 @@ function keep(draw) {
 }
 
 function mountPages(app, getState, { siteUrl }) {
-  const stampOf = ({ firesCheckedAt, osint, botName }) => [firesCheckedAt, osint?.officialAt, osint?.reportsAt, botName].join('|')
+  const stampOf = ({ firesCheckedAt, osint, botName, legsAt }) => [legsAt, firesCheckedAt, osint?.officialAt, osint?.reportsAt, botName].join('|')
   const page = (path, draw) => { const kept = keep(draw); app.get(path, (_req, res) => send(res, kept(stampOf(getState()), Date.now()))) }
   const send = (res, html) => res.set('Cache-Control', 'public, max-age=300').type('html').send(html)
   app.get('/', (req, res) => res.vary('Accept-Language').set('Cache-Control', 'no-store').redirect(302, `/${req.acceptsLanguages('en', 'ko') === 'ko' ? 'ko' : 'en'}`))
@@ -211,8 +222,8 @@ function mountPages(app, getState, { siteUrl }) {
     for (const key of Object.keys(INFO)) app.get(`/${lang}/${key}`, (_req, res) => send(res, renderInfo({ lang, key, siteUrl })))
     for (const country of COUNTRIES) {
       page(`/${lang}/${country.slug}`, now => {
-        const { fires, airports, firesCheckedAt, osint, botName } = getState(country.iso)
-        return renderCountry({ country, lang, fires, airports, checkedAt: firesCheckedAt, now, siteUrl, osint, botName })
+        const { fires, airports, firesCheckedAt, osint, botName, legs, legsAt } = getState(country.iso)
+        return renderCountry({ country, lang, fires, airports, checkedAt: firesCheckedAt, now, siteUrl, osint, botName, legs, legsAt })
       })
     }
   }

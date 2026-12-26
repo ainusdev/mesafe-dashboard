@@ -118,7 +118,7 @@ test('같은 화면은 잠깐 다시 쓰고, 새 자료가 오면 바로 새로 
 test('첫 화면은 지도와 새 보도가 먼저 보이고, 버튼은 짧게 쓴다', () => {
   const rows = Object.fromEntries(COUNTRIES.map(c => [c.iso, summarize(c, { fires: [], firesCheckedAt: NOW, osint: c.iso === 'SA' ? OS : { ...OS, official: [], reports: [] } }, NOW)]))
   const html = renderIndex({ lang: 'ko', siteUrl: SITE, rows, now: NOW, news: OS.reports, botName: 'mesafe_bot' })
-  assert.ok(html.indexOf('<svg') < html.indexOf('방금 들어온 보도') && html.indexOf('방금 들어온 보도') < html.indexOf('>나라별<'))
+  assert.ok(html.indexOf('<svg') < html.indexOf('새로 들어온 보도') && html.indexOf('새로 들어온 보도') < html.indexOf('>나라별<'))
   assert.match(html, /<button[^>]*data-ev="share"[^>]*>공유하기<\/button>/); assert.doesNotMatch(html, /단체방/); assert.doesNotMatch(html, /\p{Extended_Pictographic}/u)
   assert.doesNotMatch(html, /Loud bang/, '첫 화면 보도에는 루머를 넣지 않는다'); assert.match(html, /한국 외교부 경보와 다를 수 있/); assert.match(html, /공식 경보가 아닙니다/)
   const old = renderIndex({ lang: 'ko', siteUrl: SITE, rows, now: NOW, news: null }); assert.match(old, /새 보도: 확인 안 됨/)
@@ -131,9 +131,9 @@ test('나라 화면에서 루머는 접혀 있고 루머라고 적혀 있다', (
 test('공격 보도 위치를 목록으로도 적고, 못 찾은 것을 없었다고 하지 않는다', () => {
   const base = { lang: 'ko', siteUrl: SITE, rows: {}, now: NOW, news: [] }, hit = (name, kind) => ({ name, kind, coords: [36.3, 33.5], title: 'Blast <x>', url: 'https://a.net/1', source: 'a.net', at: NOW - H, count: 1 })
   const html = renderIndex({ ...base, strikes: [hit('Damascus', 'land'), hit('Dubai', 'sea'), hit('Riyadh', 'stopped')] })
-  for (const w of ['공격이 보도된 곳', '다마스쿠스', '두바이 앞바다', '리야드, 요격', '정확한 지점이 아닙니다', '직접 확인한 것도 아닙니다']) assert.ok(html.includes(w), w)
-  assert.ok(html.indexOf('공격이 보도된 곳') < html.indexOf('방금 들어온 보도')); assert.doesNotMatch(html, /<x>/)
-  assert.match(html, /흰 핀/); assert.doesNotMatch(renderIndex({ ...base, strikes: [hit('Damascus', 'land')] }), /흰 핀/); assert.doesNotMatch(html, /별은/)
+  for (const w of ['공격이 보도된 곳', '다마스쿠스', '두바이 앞바다', '리야드, 요격', '정확한 지점은 모릅니다', '직접 확인한 것도 아닙니다']) assert.ok(html.includes(w), w)
+  assert.ok(html.indexOf('공격이 보도된 곳') < html.indexOf('새로 들어온 보도')); assert.doesNotMatch(html, /<x>/)
+  assert.match(html, /흰 원/); assert.doesNotMatch(renderIndex({ ...base, strikes: [hit('Damascus', 'land')] }), /흰 원/); assert.doesNotMatch(html, /별은/)
   assert.match(renderIndex({ ...base, strikes: [] }), /공격이 없었다는 뜻은 아닙니다/); assert.match(renderIndex({ ...base, news: null, strikes: null }), /공격 보도: 확인 안 됨/)
 })
 test('시각은 한 도시로 정해 두지 않고, 보는 사람이 고른 나라로 보여 준다', () => {
@@ -144,4 +144,12 @@ test('시각은 한 도시로 정해 두지 않고, 보는 사람이 고른 나�
   const order = [...html.matchAll(/<option value="[A-Z]{2}"[^>]*>([^<]+)/g)].map(m => m[1]); assert.deepEqual(order, [...order].sort((a, b) => a.localeCompare(b, 'ko')), '가나다순이라 어느 나라도 앞세우지 않는다'); assert.doesNotMatch(html, /<option[^>]* selected/)
   for (const c of COUNTRIES) assert.match(html, new RegExp(`data-iso="${c.iso}"`))
   assert.doesNotMatch(html, /geolocation|resolvedOptions/); assert.match(renderInfo({ lang: 'ko', key: 'privacy', siteUrl: SITE }), /위치를 추적하지 않습니다/)
+})
+
+test('나라 화면은 그 나라 공항에서 언제 비행기가 떴는지 보여 주고, 다른 나라 공격은 찍지 않는다', () => {
+  const at = NOW - 60_000, legs = [{ from: 'RUH', to: 'DXB', at, state: 'flown', airline: 'SVA', flight: 'SV 1', proof: 'seen' }, { from: 'RUH', to: 'CAI', at, state: 'flown', airline: 'MSR', flight: 'MS 1', proof: 'seen' }]
+  const osint = { ...OS, reportsAt: NOW, strikes: [{ name: 'Damascus', coords: [36.3, 33.5], kind: 'land', url: 'https://a.net/1', title: 'x', source: 'a.net', at }] }
+  const html = page({ lang: 'ko', legs, legsAt: NOW, osint })
+  assert.match(html, /리야드.*RUH.*1분 전.*2곳/s); assert.match(html, /제다.*확인하지 못했습니다/s); assert.doesNotMatch(html, /class="hit /); assert.match(html, /공격이 없었다는 뜻은 아닙니다/)
+  assert.match(page({ lang: 'ko', legs: [], legsAt: null, osint }), /항공 자료를 최근에 받지 못했습니다/)
 })

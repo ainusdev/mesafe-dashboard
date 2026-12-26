@@ -22,10 +22,10 @@ test('밤으로 칠한 곳은 언제나 실제로 해가 진 곳이다', () => {
     assert.equal(inside(nightPath(t, 0, HOME), HOME.at(p)), height(t, p) < 0, `${m + 1}월 ${h}시 UTC ${p}`)
   }
 })
-test('지도는 모든 나라로 이어지고, 모르는 단계는 색을 칠하지 않는다', () => {
+test('지도는 모든 나라로 이어지고, 단계를 모르면 모른다고 읽어 준다', () => {
   const html = renderMap({ view: HOME, lang: 'ko', now: NOW, levels: { SA: 3 }, strikes: [{ coords: RIYADH, name: 'Riyadh <b>', kind: 'land', url: 'https://a.net/1' }, { coords: [-40, 10], name: 'Far', kind: 'land', url: 'https://a.net/2' }], countries: COUNTRIES, labels: true })
   for (const c of COUNTRIES) assert.ok(html.includes(`href="/ko/${c.slug}"`), c.slug)
-  assert.equal((html.match(/class="hit land"/g) || []).length, 1, '보도된 공격만 찍고 화면 밖은 뺀다'); assert.match(html, /Riyadh &lt;b&gt;, 공격 보도/); assert.doesNotMatch(html, /class="hot"/); assert.match(html, /class="l3"/); assert.match(html, /class="l0"/); assert.doesNotMatch(html, /class="l4"/)
+  assert.equal((html.match(/class="hit land"/g) || []).length, 1, '보도된 공격만 찍고 화면 밖은 뺀다'); assert.match(html, /Riyadh &lt;b&gt;, 공격 보도/); assert.doesNotMatch(html, /class="hot"/); assert.match(html, /class="legend"/, "무엇을 찍었는지 지도 위에 적는다"); assert.doesNotMatch(html, /<path d="M0 0C/, "정확한 지점처럼 보이는 핀은 쓰지 않는다"); assert.doesNotMatch(html, /class="l[0-4]"/, "공격 표시와 헷갈리는 색 점은 두지 않는다")
   assert.match(html, /사우디아라비아, 3단계/); assert.match(html, /이란, 확인 안 됨/); assert.match(html, /NASA/); assert.ok(html.length < 40_000, `${html.length}`)
 })
 test('나라 화면은 그 나라가 다 보이게 확대한다', () => {
@@ -46,8 +46,13 @@ test('위성 사진은 한 번만 받아 두고 다시 쓰며, 못 받아도 서
     assert.equal(calls, 1)
   } finally { s.close(); fs.rmSync(dir, { recursive: true }) }
 })
-test('핀 옆에 도시 이름을 적되, 다른 글자와 겹치면 핀만 둔다', () => {
+test('공격이 보도된 도시 이름을 적되, 다른 글자와 겹치면 표시만 둔다', () => {
   const draw = strikes => renderMap({ view: HOME, lang: 'ko', now: NOW, countries: COUNTRIES, labels: true, strikes }), at = (name, coords) => ({ name, coords, kind: 'land', url: 'https://a.net/1' })
   const one = draw([at('Damascus', [36.3, 33.5]), at('Sanaa', [44.2, 15.4]), at('Gaza', [34.3, 31.4])]); for (const n of ['다마스쿠스', '사나', '가자']) assert.match(one, new RegExp(`<text[^>]*>${n}</text>`), n)
   const same = draw(Array.from({ length: 6 }, (_, i) => at('Damascus', [36.3 + i / 50, 33.5]))); assert.equal((same.match(/class="hit land"/g) || []).length, 6); assert.ok((same.match(/>다마스쿠스<\/text>/g) || []).length < 3)
+})
+
+test('나라 화면 지도에는 그 나라 도시와 공항이 있다', () => {
+  const html = renderMap({ view: viewOf(COUNTRIES.find(c => c.iso === 'SA')), lang: 'ko', now: NOW, countries: COUNTRIES, cities: [{ name: '리야드', at: RIYADH, airport: true }, { name: '아브하', at: [42.5, 18.2] }] })
+  assert.match(html, />리야드<\/text>/); assert.match(html, />아브하<\/text>/); assert.equal((html.match(/✈️/g) || []).length, 1)
 })

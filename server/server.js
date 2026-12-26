@@ -50,7 +50,7 @@ if (process.env.SITE_URL) {
   mountPhotos(app)
   mountFeedback(app, { siteUrl: process.env.SITE_URL }); checkGitHub()
   mountWays(app, () => ({ ...routes.state(), levels: adviceLevels() }), { siteUrl: process.env.SITE_URL })
-  mountPages(app, iso => ({ fires: fireData, airports: airportData, firesCheckedAt, osint: osintFor(iso), botName: telegramBot?.name }), { siteUrl: process.env.SITE_URL })
+  mountPages(app, iso => ({ fires: fireData, airports: airportData, firesCheckedAt, osint: osintFor(iso), botName: telegramBot?.name, legs: routes.state().legs, legsAt: routes.state().checkedAt }), { siteUrl: process.env.SITE_URL })
 }
 
 const PORT = process.env.PORT || 3001
