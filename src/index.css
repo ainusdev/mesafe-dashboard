@@ -12,7 +12,7 @@ select{font:inherit;color:#fff;background:rgba(5,18,38,.55);border:1.5px solid r
 .info{background:#fff;padding:14px 20px calc(14px + env(safe-area-inset-bottom))}.info>div{max-width:1120px;margin:auto}
 .info p{margin:0}.now{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px}#count{font-size:21px;font-weight:800;letter-spacing:-.03em}.soft{color:#566473;font-size:14px}
 .keys{display:flex;flex-wrap:wrap;gap:4px 16px;margin:6px 0!important;font-size:14px}.war{font-style:normal;font-size:19px;margin-right:6px;filter:drop-shadow(0 0 4px #ff3c1e)}
-.links{display:flex;flex-wrap:wrap;gap:0 20px;font-weight:700;font-size:15px}.links a{padding:8px 0;text-decoration:none}
+.links{display:flex;flex-wrap:wrap;gap:0 20px;font-weight:700;font-size:15px}.links a{padding:8px 0;text-underline-offset:4px;text-decoration-thickness:1.5px}
 .card .mapboxgl-popup-content{padding:14px 34px 14px 16px;border-radius:6px;font:15px/1.45 "Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;color:#101d2b;box-shadow:0 3px 16px rgba(3,10,22,.4)}
 .card strong{font-size:17px}.card dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:6px 0 0}.card dt{color:#566473}.card dd{margin:0;font-weight:600}.card p{margin:6px 0 0;color:#566473;font-size:14px}.card .mapboxgl-popup-close-button{font-size:22px;padding:4px 10px;color:#566473}
 @media(min-width:720px){h1{font-size:46px;margin:20px 0 8px}}

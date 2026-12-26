@@ -34,7 +34,7 @@ const T = {
     stamp: d => `${d.toISOString().slice(5, 10).replace('-', '/')} ${d.toISOString().slice(11, 13)}:00 UTC`, live: (n, a, b, s) => `${n}: ${a} news reports, ${b} rumors (${s})`,
     counts: (a, b, c) => `Last 24 hours: ${a} news reports, ${b} rumors (unconfirmed), ${c} heat spots`, other: '한국어',
     cols: ['Country', 'US advice', 'News reports', 'Rumors', 'Heat spots'], unk: 'not confirmed', noteOne: 'The level is from the US State Department. Your own government may advise differently.',
-    alarm: 'Attacks reported', hitsH: 'Where attacks were reported', hitsNote: 'Red circles are cities that news outlets named in attack reports in the last 24 hours. We do not know the exact spot, and we have not checked the reports ourselves.', hitsStopped: 'A white circle means the attack was reported as intercepted.', hitsNone: 'We found no news headline in the last 24 hours that names an attacked city. That does not mean there were no attacks.', hitsUnknown: 'Attack reports: not confirmed. The news feed has not answered recently.',
+    alarm: 'Attacks reported', hold: 'Pause', hitsH: 'Where attacks were reported', hitsNote: 'Red circles are cities that news outlets named in attack reports in the last 24 hours. We do not know the exact spot, and we have not checked the reports ourselves.', hitsStopped: 'A white circle means the attack was reported as intercepted.', hitsNone: 'We found no news headline in the last 24 hours that names an attacked city. That does not mean there were no attacks.', hitsUnknown: 'Attack reports: not confirmed. The news feed has not answered recently.',
     step: (n, words) => words, fresh: 'Latest reports', freshUnknown: 'Latest reports: not confirmed. The news feed has not answered recently.', freshNone: 'No new reports in the last 24 hours.', byCountry: 'By country', rep: n => `News <b>${n}</b>`, rum: n => `Rumors ${n}`,
   },
   ko: {
@@ -43,18 +43,18 @@ const T = {
     h1: '지금 중동', me: '내가 있는 나라', pick: '내가 있는 나라 고르기',
     count: n => `최근 24시간 열점: <strong>${n}</strong>건`,
     unknown: '최근 24시간 열점: <strong>확인 안 됨</strong>. 위성 자료를 최근에 받지 못했습니다.',
-    checked: m => `${m}분 전 확인 (NASA FIRMS)`,
+    checked: m => `${m < 1 ? '방금' : `${m}분 전`} 확인 (NASA FIRMS)`,
     warn: '공식 경보가 아닙니다. 외교부와 현지 당국의 안내를 따르세요.',
     what: '열점이란?', whatText: '주변보다 뜨거운 곳을 위성이 찾아낸 것입니다. 이 지역에서는 유전의 가스 불꽃, 농지 소각, 공장인 경우가 많습니다. 열점만으로 공격이라고 볼 수 없습니다.',
     list: '가장 강한 열점', time: '발견 시각 (UTC)', power: '세기 (MW)', place: '가까운 공항', near: (d, a) => `${a}에서 ${d}km`, none: '-',
-    airports: '공항', airportNote: h => `최근 ${h}시간 자료입니다. 확인하지 못했다고 공항이 닫힌 것은 아닙니다. 타기 전에 항공사에 확인하세요.`, portSeen: (m, n) => `${m < 60 ? `${Math.max(1, m)}분` : `${Math.round(m / 60)}시간`} 전에 뜬 비행기 확인, ${n}곳으로`, portNone: '뜬 비행기를 확인하지 못했습니다', portStale: '확인 안 됨. 항공 자료를 최근에 받지 못했습니다.',
+    airports: '공항', airportNote: h => `최근 ${h}시간 자료입니다. 확인하지 못했다고 공항이 닫힌 것은 아닙니다. 타기 전에 항공사에 확인하세요.`, portSeen: (m, n) => `${m < 60 ? `${Math.max(1, m)}분` : `${Math.round(m / 60)}시간`} 전 비행 확인, ${n}곳으로`, portNone: '뜬 비행기를 확인하지 못했습니다', portStale: '확인 안 됨. 항공 자료를 최근에 받지 못했습니다.',
     official: '공식 안전 정보', links: [['외교부 해외안전여행', 'https://www.0404.go.kr/'], ['영사안전콜센터(24시간) +82-2-3210-0404', 'tel:+82-2-3210-0404']],
     map: '비행기 지도', ways: '갈 수 있는 길 찾기', all: '모든 나라', index: '중동 나라별 상황', indexDesc: '중동 14개 나라의 위성 열점, 공항, 공식 안전 정보를 모았습니다.', tg: '텔레그램 알림', coffee: '커피 한 잔 보내기', support: 'MESAFE는 무료입니다. 서버와 도메인 비용은 만든 사람이 냅니다. 도움이 됐다면 커피 한 잔으로 응원해 주세요.',
     share: '공유하기', copied: '복사했어요', about: '소개', privacy: '개인정보 안내', contact: '틀린 내용 알리기', source: '소스 코드',
     stamp: d => { const k = new Date(d.getTime() + 9 * HOUR).toISOString(); return `${k.slice(5, 10).replace('-', '/')} ${k.slice(11, 13)}시 한국시간` }, live: (n, a, b, s) => `${n}: 언론 보도 ${a}건, 루머 ${b}건 (${s})`,
     counts: (a, b, c) => `최근 24시간: 언론 보도 ${a}, 루머 ${b}(미확인), 위성 열점 ${c}`, other: 'English',
     cols: ['나라', '미국 정부 안내', '언론 보도', '루머', '열점'], unk: '확인 안 됨', noteOne: '단계는 미국 국무부 기준입니다. 한국 외교부 경보와 다를 수 있습니다.',
-    alarm: '공격 보도', hitsH: '공격이 보도된 곳', hitsNote: '붉은 원은 최근 24시간 동안 언론이 공격을 보도한 도시입니다. 정확한 지점은 모릅니다. 저희가 직접 확인한 것도 아닙니다.', hitsStopped: '흰 원은 막아 냈다고 보도된 곳입니다.', hitsNone: '최근 24시간 뉴스 제목에서 공격받은 도시 이름을 찾지 못했습니다. 공격이 없었다는 뜻은 아닙니다.', hitsUnknown: '공격 보도: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.',
+    alarm: '공격 보도', hold: '흐름 멈추기', hitsH: '공격이 보도된 곳', hitsNote: '붉은 원은 최근 24시간 동안 언론이 공격을 보도한 도시입니다. 정확한 위치는 알 수 없고, 저희가 직접 확인한 내용도 아닙니다.', hitsStopped: '흰 원은 막아 냈다고 보도된 곳입니다.', hitsNone: '최근 24시간 뉴스 제목에서 공격받은 도시 이름을 찾지 못했습니다. 공격이 없었다는 뜻은 아닙니다.', hitsUnknown: '공격 보도: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.',
     step: (n, words) => `${n}단계 ${{ 1: '일반 주의', 2: '주의 강화', 3: '여행 재고', 4: '여행 금지' }[n] || words}`, fresh: '새로 들어온 보도', freshUnknown: '새 보도: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.', freshNone: '최근 24시간 동안 새 보도가 없습니다.', byCountry: '나라별', rep: n => `보도 <b>${n}</b>`, rum: n => `루머 ${n}`,
   },
 }
@@ -139,7 +139,7 @@ ${ports}
 ${osint ? `<h2 id="hits"${strikes.length ? ' class="hot"' : ''}>${t.hitsH}</h2>${!heard ? `<p>${t.hitsUnknown}</p>` : strikes.length ? `<div class="hits">${newsList(strikes, { lang, now, head: s => strikeName(s, lang) })}</div><p class="note">${pinNote(t, strikes)}</p>` : `<p>${t.hitsNone}</p>`}${renderOsint({ ...osint, lang, now })}` : ''}
 <h2>${t.what}</h2><p>${known ? t.count(spots.length) : t.unknown}${known ? ` <span class="muted">${t.checked(Math.max(0, Math.round((now - checkedAt) / 60000)))}</span>` : ''}</p><p>${t.whatText}</p>
 ${rows ? `<table><tr><th>${t.time}</th><th>${t.power}</th><th>${t.place}</th></tr>${rows}</table>` : ''}
-<h2>${t.official}</h2><ul class="plain">${t.links.map(([l, u]) => `<li><a href="${u}" rel="noopener">${l}</a></li>`).join('')}</ul>
+<h2>${t.official}</h2><ul class="plain">${t.links.map(([l, u]) => `<li><a${u.startsWith('tel:') ? ' class="call"' : ''} href="${u}" rel="noopener">${l}</a></li>`).join('')}</ul>
 <p class="go"><a href="/${lang}">${t.all}</a></p>`
   return layout({ alarm: alarmBar(t, strikes, { lang, now }), lang, path: `/${country.slug}`, title: t.title(name), ogTitle: sum && sum.reported !== null ? t.live(name, sum.reported, sum.rumor, t.stamp(new Date(now))) : undefined, desc: t.desc(name), siteUrl, body, hero, summary: osint && summaryText({ country, lang, state, now, siteUrl }) })
 }
@@ -183,7 +183,7 @@ function renderInfo({ lang, key, siteUrl }) {
 function alarmBar(t, strikes, { lang, now }) {
   if (!strikes?.length) return ''
   const lane = strikes.slice(0, 8).map(s => `<span><b>${esc(strikeName(s, lang))}</b> ${esc(ago(osintText[lang], s.at, now))} <q>${esc(s.title)}</q></span>`).join('')
-  return `<a class="alarm" href="#hits"><strong>${t.alarm}</strong><span class="run" style="--t:${Math.max(18, strikes.length * 9)}s"><span class="lane">${lane}</span><span class="lane" aria-hidden="true">${lane}</span></span></a>\n`
+  return `<div class="alarm"><input type="checkbox" id="hold" aria-label="${t.hold}"><strong>${t.alarm}</strong><a class="go-hits" href="#hits"><span class="run" style="--t:${Math.max(18, strikes.length * 9)}s"><span class="lane">${lane}</span><span class="lane" aria-hidden="true">${lane}</span></span></a></div>\n`
 }
 function renderIndex({ lang, siteUrl, rows, botName, now, news, strikes }) {
   const t = T[lang], line = c => rows?.[c.iso] || {}, num = v => (v === null || v === undefined ? '?' : v)

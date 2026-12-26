@@ -125,3 +125,5 @@ test('있는 나라만 골라도 갈 수 있는 곳이 나오고, 확인된 곳�
   assert.match(html, /아랍에미리트에서 길이 확인된 곳/); assert.match(html, /to=TH">태국, 직항 확인</); assert.match(html, /to=KR">한국, 갈아타는 길 확인</)
   const at = v => html.indexOf(`<button name="to" value="${v}"`); assert.ok(at('KR') < at('JP') && at('JP') < at('TH')); assert.doesNotMatch(html, /일본<\/b><em>/)
 })
+
+test('사람들이 다르게 적는 도시 이름도 찾는다', () => { for (const [s, k] of [['압하', 'AHB'], ['젯다', 'JED'], ['아브하', 'AHB']]) assert.equal(resolve(s, 'ko').airports?.[0], k, s) })

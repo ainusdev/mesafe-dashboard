@@ -131,7 +131,7 @@ test('나라 화면에서 루머는 접혀 있고 루머라고 적혀 있다', (
 test('공격 보도 위치를 목록으로도 적고, 못 찾은 것을 없었다고 하지 않는다', () => {
   const base = { lang: 'ko', siteUrl: SITE, rows: {}, now: NOW, news: [] }, hit = (name, kind) => ({ name, kind, coords: [36.3, 33.5], title: 'Blast <x>', url: 'https://a.net/1', source: 'a.net', at: NOW - H, count: 1 })
   const html = renderIndex({ ...base, strikes: [hit('Damascus', 'land'), hit('Dubai', 'sea'), hit('Riyadh', 'stopped')] })
-  for (const w of ['공격이 보도된 곳', '다마스쿠스', '두바이 앞바다', '리야드, 요격', '정확한 지점은 모릅니다', '직접 확인한 것도 아닙니다']) assert.ok(html.includes(w), w)
+  for (const w of ['공격이 보도된 곳', '다마스쿠스', '두바이 앞바다', '리야드, 요격', '정확한 위치는 알 수 없고', '직접 확인한 내용도 아닙니다']) assert.ok(html.includes(w), w)
   assert.ok(html.indexOf('공격이 보도된 곳') < html.indexOf('새로 들어온 보도')); assert.doesNotMatch(html, /<x>/)
   assert.match(html, /흰 원/); assert.doesNotMatch(renderIndex({ ...base, strikes: [hit('Damascus', 'land')] }), /흰 원/); assert.doesNotMatch(html, /별은/)
   assert.match(renderIndex({ ...base, strikes: [] }), /공격이 없었다는 뜻은 아닙니다/); assert.match(renderIndex({ ...base, news: null, strikes: null }), /공격 보도: 확인 안 됨/)
@@ -163,4 +163,14 @@ test('공격 보도는 맨 위 빨간 띠로 흐르고, 어디와 언제를 적�
 test('나라 화면의 빨간 띠에는 그 나라 공격 보도만 흐른다', () => {
   const hit = (name, coords) => ({ name, coords, kind: 'land', url: 'https://a.net/1', title: 'x', source: 'a.net', at: NOW - 60_000 }), osint = strikes => ({ ...OS, reportsAt: NOW, strikes })
   assert.match(page({ lang: 'ko', osint: osint([hit('Riyadh', [46.7, 24.7])]) }), /class="alarm"[\s\S]*리야드/); assert.doesNotMatch(page({ lang: 'ko', osint: osint([hit('Damascus', [36.3, 33.5])]) }), /class="alarm"/)
+})
+
+test('글자 링크는 늘 밑줄이 있고, 밖으로 나가는 링크에는 표시가 붙는다', () => {
+  const css = page({}).match(/<style>([\s\S]*?)<\/style>/)[1]
+  for (const s of [/\.news q\{text-decoration:underline/, /\.rows strong\{text-decoration:underline/, /a\[href\^="http"\]::after\{[^}]*mask:url/, /\.news a\[href\^="http"\] q::after\{[^}]*mask:url/]) assert.match(css, s)
+  assert.doesNotMatch(css, /\.go a\{[^}]*text-decoration:none/)
+})
+test('흐르는 띠는 누구나 멈출 수 있고, 영사콜센터 전화는 손가락으로 누를 만큼 크다', () => {
+  const hit = { name: 'Riyadh', kind: 'land', coords: [46.7, 24.7], title: 'x', url: 'https://a.net/1', source: 'a.net', at: NOW - 60_000 }, html = page({ lang: 'ko', osint: { ...OS, reportsAt: NOW, strikes: [hit] } })
+  assert.match(html, /<input type="checkbox" id="hold" aria-label="흐름 멈추기">/); assert.match(html, /#hold:checked[^{]*\{[^}]*animation-play-state:paused/); assert.match(html, /class="call" href="tel:/)
 })
