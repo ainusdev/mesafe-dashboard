@@ -25,7 +25,7 @@ const T = {
     list: 'Strongest heat spots', time: 'Detected (UTC)', power: 'Power (MW)', place: 'Nearest airport', near: (d, a) => `${d} km from ${a}`, none: '-',
     airports: 'Main airports', airportNote: 'We do not confirm whether an airport is open. Check with your airline.',
     official: 'Official travel advice', links: [['US Department of State', 'https://travel.state.gov/'], ['UK foreign travel advice', 'https://www.gov.uk/foreign-travel-advice']],
-    map: 'Aircraft map', all: 'All countries', index: 'Middle East safety by country', indexDesc: 'Satellite heat spots, airports and official travel advice for 14 Middle East countries.', tg: 'Telegram alerts', coffee: 'Buy me a coffee', support: 'This site is free. Its maker pays for the server and the domain. If it helped you, you can chip in.',
+    map: 'Aircraft map', ways: 'Find a way out', all: 'All countries', index: 'Middle East safety by country', indexDesc: 'Satellite heat spots, airports and official travel advice for 14 Middle East countries.', tg: 'Telegram alerts', coffee: 'Buy me a coffee', support: 'This site is free. Its maker pays for the server and the domain. If it helped you, you can chip in.',
     share: 'Share', copied: 'Copied', about: 'About', privacy: 'Privacy', contact: 'Report a mistake', source: 'Source code',
     stamp: d => `${d.toISOString().slice(5, 10).replace('-', '/')} ${d.toISOString().slice(11, 13)}:00 UTC`, live: (n, a, b, s) => `${n}: ${a} news reports, ${b} rumors (${s})`,
     counts: (a, b, c) => `Last 24 hours: ${a} news reports, ${b} rumors (unconfirmed), ${c} heat spots`, other: '한국어',
@@ -45,7 +45,7 @@ const T = {
     list: '가장 강한 열점', time: '발견 시각 (UTC)', power: '세기 (MW)', place: '가까운 공항', near: (d, a) => `${a}에서 ${d}km`, none: '-',
     airports: '주요 공항', airportNote: '공항이 열려 있는지는 확인해 드리지 않습니다. 항공사에 확인하세요.',
     official: '공식 안전 정보', links: [['외교부 해외안전여행', 'https://www.0404.go.kr/'], ['영사안전콜센터(24시간) +82-2-3210-0404', 'tel:+82-2-3210-0404']],
-    map: '비행기 지도', all: '모든 나라', index: '중동 나라별 상황', indexDesc: '중동 14개 나라의 위성 열점, 공항, 공식 안전 정보를 모았습니다.', tg: '텔레그램 알림', coffee: '커피 한 잔 보내기', support: '이 사이트는 무료입니다. 서버와 도메인 비용은 만든 사람이 냅니다. 도움이 됐다면 조금 보태 주세요.',
+    map: '비행기 지도', ways: '갈 수 있는 길 찾기', all: '모든 나라', index: '중동 나라별 상황', indexDesc: '중동 14개 나라의 위성 열점, 공항, 공식 안전 정보를 모았습니다.', tg: '텔레그램 알림', coffee: '커피 한 잔 보내기', support: '이 사이트는 무료입니다. 서버와 도메인 비용은 만든 사람이 냅니다. 도움이 됐다면 조금 보태 주세요.',
     share: '공유하기', copied: '복사했어요', about: '소개', privacy: '개인정보 안내', contact: '틀린 내용 알리기', source: '소스 코드',
     stamp: d => { const k = new Date(d.getTime() + 9 * HOUR).toISOString(); return `${k.slice(5, 10).replace('-', '/')} ${k.slice(11, 13)}시 한국시간` }, live: (n, a, b, s) => `${n}: 언론 보도 ${a}건, 루머 ${b}건 (${s})`,
     counts: (a, b, c) => `최근 24시간: 언론 보도 ${a}, 루머 ${b}(미확인), 위성 열점 ${c}`, other: 'English',
@@ -131,7 +131,7 @@ function renderCountry({ country, lang, fires, airports, checkedAt, now, siteUrl
   const strikes = osint && isFresh('reports', osint.reportsAt, now) ? osint.strikes || [] : []
   const hero = { small: true, title: name, line: stepText(t, sum?.advice).replace(/class="s s\d"/, 'class="s"'), map: renderMap({ view: viewOf(country), lang, now, countries: COUNTRIES, strikes }) }
   const body = `<p class="note">${t.noteOne} ${t.warn}${hero.map.includes('class="hit ') ? ` ${pinNote(t, strikes)}` : ''}</p>
-<p class="go">${tgButton(t, botName, country.iso)}<a data-ev="open_map" href="/map?lang=${lang}">${t.map}</a></p>
+<p class="go"><a data-ev="open_ways" href="/${lang}/ways?from=${country.iso}">${t.ways}</a>${tgButton(t, botName, country.iso)}</p>
 ${osint ? renderOsint({ ...osint, lang, now }) : ''}
 <h2>${t.what}</h2><p>${known ? t.count(spots.length) : t.unknown}${known ? ` <span class="muted">${t.checked(Math.max(0, Math.round((now - checkedAt) / 60000)))}</span>` : ''}</p><p>${t.whatText}</p>
 ${rows ? `<table><tr><th>${t.time}</th><th>${t.power}</th><th>${t.place}</th></tr>${rows}</table>` : ''}
@@ -176,13 +176,13 @@ function renderIndex({ lang, siteUrl, rows, botName, now, news, strikes }) {
   const latest = !news ? `<p>${t.freshUnknown}</p>` : fresh.length ? newsList(fresh, { lang, now, countries: true }) : `<p>${t.freshNone}</p>`
   const hits = !strikes ? `<p>${t.hitsUnknown}</p>` : strikes.length ? `<p class="note">${pinNote(t, strikes)}</p>${newsList(strikes, { lang, now, head: s => strikeName(s, lang) })}` : `<p>${t.hitsNone}</p>`
   const at = now || Date.now(), hero = { title: t.h1, line: placePicker(t, lang), map: renderMap({ view: HOME, lang, now: at, countries: COUNTRIES, labels: true, strikes: strikes || [], levels: Object.fromEntries(COUNTRIES.map(c => [c.iso, levelOf(line(c).advice)])) }) }
-  const body = `<p class="note">${t.note} ${t.warn}</p><p class="go">${tgButton(t, botName)}<a data-ev="open_map" href="/map?lang=${lang}">${t.map}</a></p>
+  const body = `<p class="note">${t.note} ${t.warn}</p><p class="go"><a data-ev="open_ways" href="/${lang}/ways">${t.ways}</a>${tgButton(t, botName)}</p>
 <div class="cols"><section><h2>${t.hitsH}</h2>${hits}<h2>${t.fresh}</h2>${latest}</section><section><h2>${t.byCountry}</h2>${list}</section></div>`
   return layout({ lang, path: '', title: `${t.index} | MESAFE`, desc: t.indexDesc, siteUrl, body, hero, summary: rows && now ? indexText({ lang, rows, now, siteUrl }) : '' })
 }
 
 function sitemap(siteUrl) {
-  const paths = ['/map', ...LANGS.flatMap(l => [`/${l}`, ...COUNTRIES.map(c => `/${l}/${c.slug}`), ...Object.keys(INFO).map(k => `/${l}/${k}`)])]
+  const paths = ['/map', ...LANGS.flatMap(l => [`/${l}`, `/${l}/ways`, ...COUNTRIES.map(c => `/${l}/${c.slug}`), ...Object.keys(INFO).map(k => `/${l}/${k}`)])]
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map(p => `<url><loc>${siteUrl}${p}</loc></url>`).join('\n')}\n</urlset>\n`
 }
 
@@ -218,4 +218,4 @@ function mountPages(app, getState, { siteUrl }) {
   }
 }
 
-module.exports = { LANGS, layout, esc, COUNTRIES, countryOf, renderCountry, renderIndex, summarize, sitemap, summaryText, renderInfo, mountPages }
+module.exports = { LANGS, layout, esc, levelOf, COUNTRIES, countryOf, renderCountry, renderIndex, summarize, sitemap, summaryText, renderInfo, mountPages }

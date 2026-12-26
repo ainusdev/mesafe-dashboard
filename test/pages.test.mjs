@@ -86,7 +86,7 @@ test('나눈 링크의 미리보기에 실제 숫자가 나오고, 모르면 숫
 })
 test('글 페이지에 집계, 후원, 소개, 개인정보 안내가 있다', () => {
   const html = page({ osint: OS })
-  for (const re of [/G-671RH29K1V/, /cloudflareinsights/, /buymeacoffee\.com\/ainus/, /href="\/en\/about"/, /href="\/en\/privacy"/, /href="\/map\?lang=(ko|en)"/]) assert.match(html, re)
+  for (const re of [/G-671RH29K1V/, /cloudflareinsights/, /buymeacoffee\.com\/ainus/, /href="\/en\/about"/, /href="\/en\/privacy"/, /href="\/(ko|en)\/ways/]) assert.match(html, re)
   assert.ok(html.indexOf('buymeacoffee') > html.indexOf('Loud bang'), '후원은 맨 아래')
   for (const l of ['en', 'ko']) for (const k of ['about', 'privacy']) assert.match(renderInfo({ lang: l, key: k, siteUrl: SITE }), /<h1>/)
   for (const u of ['/map', '/ko/about', '/en/privacy']) assert.ok(sitemap(SITE).includes(`<loc>${SITE}${u}</loc>`), u)

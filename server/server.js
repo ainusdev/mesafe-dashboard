@@ -16,10 +16,12 @@ const { initFirestore,
         loadFiresFromFirestore, loadAirportsFromFirestore,
 }                                                 = require('./lib/firestore')
 const { fetchAirports }                           = require('./lib/airports')
+const ROUTES = require('./data/routes.json')
 const { fetchAircraft, CONFIG: AIRCRAFT }         = require('./lib/aircraft')
 const { fetchFIRMS, deduplicateFires }             = require('./lib/fires')
 const { mountWeb }                                = require('./lib/web')
-const { mountPages }                              = require('./lib/pages')
+const { mountPages, summarize, levelOf, COUNTRIES } = require('./lib/pages')
+const { createRoutes, mountWays }                 = require('./lib/routes')
 const { mountFeedback, checkGitHub }             = require('./lib/feedback')
 const { mountPhotos }                             = require('./lib/photos')
 const { fetchOfficial, fetchReports, osintFor }   = require('./lib/osint')
@@ -47,6 +49,7 @@ mountWeb(app, process.env.WEB_DIR, { mapPath: process.env.SITE_URL ? '/map' : un
 if (process.env.SITE_URL) {
   mountPhotos(app)
   mountFeedback(app, { siteUrl: process.env.SITE_URL }); checkGitHub()
+  mountWays(app, () => ({ ...routes.state(), levels: adviceLevels() }), { siteUrl: process.env.SITE_URL })
   mountPages(app, iso => ({ fires: fireData, airports: airportData, firesCheckedAt, osint: osintFor(iso), botName: telegramBot?.name }), { siteUrl: process.env.SITE_URL })
 }
 
@@ -56,6 +59,11 @@ const HOST = process.env.HOST   // 비우면 모든 주소. 이 맥에서만 받
 const BROADCAST_MS = parseInt(process.env.SOCKET_BROADCAST_INTERVAL_MS) || 300_000
 
 // ─── 데이터 상태 ─────────────────────────────────────────────────────────────
+
+// 갈 수 있는 길 — 홍콩공항 자료와 비행기 위치에서 실제로 뜬 편을 모은다
+const routes = createRoutes({ file: path.join(__dirname, 'state', 'legs.json'), tableDir: path.join(__dirname, 'cache', 'routes'), log: m => log('Routes', m) })
+const adviceLevels = () => Object.fromEntries(COUNTRIES.map(c => [c.iso, levelOf(summarize(c, { fires: [], osint: osintFor(c.iso) }, Date.now()).advice)]))
+let aircraftWatchAt = 0
 
 let aircraftData   = []
 let aircraftAt = 0, aircraftNextAt = 0   // 비행기를 받은 때, 다음에 받아도 되는 때
@@ -116,6 +124,10 @@ function startPollingCycles() {
 
   doFetchAirports().catch(e => dlog(`airports err: ${e.message}`))
   setInterval(doFetchAircraft, 60_000)
+  if (process.env.SITE_URL) {
+    const hongKong = () => routes.fetchHongKong().catch(e => log('Routes', `Hong Kong: ${e.message}`, 'error'))
+    hongKong(); setInterval(hongKong, ROUTES.hongKong.everyMs); doFetchAircraft()
+  }
   doFetchFIRMS().catch(e => dlog(`fires err: ${e.message}`))
   // FlightAware 화면을 읽는 일이라 끌 수 있게 둔다. 끄면 공항은 모두 '확인 안 됨'
   const airspaceOn = process.env.AIRSPACE_ENABLED !== 'false'
@@ -138,12 +150,16 @@ function startPollingCycles() {
 
 // 비행기는 지도를 보는 사람이 있을 때만 받는다 — 하루에 부를 수 있는 횟수가 정해져 있다.
 async function doFetchAircraft() {
-  if (fetchLock.aircraft || !io.engine.clientsCount || Date.now() < aircraftNextAt) return
+  // 길 찾기에 쓸 자료는 보는 사람이 없어도 띄엄띄엄 받는다
+  const watch = !!process.env.SITE_URL && Date.now() - aircraftWatchAt >= AIRCRAFT.watchMs
+  if (fetchLock.aircraft || (!watch && (!io.engine.clientsCount || Date.now() < aircraftNextAt))) return
+  if (watch) aircraftWatchAt = Date.now()
   fetchLock.aircraft = true
   try {
-    const { aircraft, waitMs } = await fetchAircraft()
+    const { aircraft, waitMs, raw } = await fetchAircraft(undefined, watch)
     aircraftData = aircraft; aircraftAt = Date.now(); aircraftNextAt = aircraftAt + waitMs
     io.emit('aircraft:update', aircraftData, aircraftAt)
+    if (process.env.SITE_URL) await routes.observe(raw).catch(e => log('Routes', e.message, 'error'))
   } catch (err) {
     aircraftNextAt = Date.now() + AIRCRAFT.minWaitMs
     log('Aircraft', `Fetch error: ${err.message || err.code}`, 'error')

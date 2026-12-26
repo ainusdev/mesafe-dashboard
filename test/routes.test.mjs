@@ -1,0 +1,87 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+const require = createRequire(import.meta.url)
+const { hongKongLegs, seenLegs, addLegs, findWays, renderWays } = require('../server/lib/routes.js')
+const { layout } = require('../server/lib/pages.js')
+
+const NOW = Date.UTC(2026, 11, 26, 12), H = 3600_000
+const hk = (list, date = '2026-12-26') => [{ date, list }]
+const row = (no, airline, ends, status, time = '14:45') => ({ time, flight: [{ no, airline }], ...ends, status })
+const leg = (from, to, extra = {}) => ({ from, to, flight: 'XX 1', airline: 'UAE', at: NOW - H, proof: 'airport', state: 'flown', ...extra })
+
+test('홍콩공항에 도착한 편은 실제로 뜬 길로 센다', () => {
+  const [l] = hongKongLegs(hk([row('EK 382', 'UAE', { origin: ['DXB'] }, 'At gate 15:01')]), true)
+  assert.deepEqual(l, { from: 'DXB', to: 'HKG', flight: 'EK 382', airline: 'UAE', at: Date.UTC(2026, 11, 26, 7, 1), proof: 'airport', state: 'flown', late: 16 })
+})
+test('들렀다 오는 편은 구간마다 나눈다', () => {
+  assert.deepEqual(hongKongLegs(hk([row('EK 384', 'UAE', { origin: ['DXB', 'BKK'] }, 'At gate 18:40', '17:40')]), true).map(l => [l.from, l.to]), [['DXB', 'BKK'], ['BKK', 'HKG']])
+})
+test('자정을 넘긴 시각은 적힌 날짜를 쓴다', () => {
+  const [l] = hongKongLegs(hk([row('ZE 862', 'ESR', { destination: ['ICN'] }, 'Dep 23:59 (25/12/2026)', '00:05')]), false)
+  assert.equal(l.at, Date.UTC(2026, 11, 25, 15, 59)); assert.equal(l.late, 0)
+})
+test('아직 안 뜬 편은 길로 세지 않고, 결항은 결항이라고 적는다', () => {
+  const legs = hongKongLegs(hk([row('EK 1', 'UAE', { origin: ['DXB'] }, ''), row('EK 2', 'UAE', { origin: ['DXB'] }, 'Est at 21:53'), row('EK 3', 'UAE', { origin: ['DXB'] }, 'Cancelled')]), true)
+  assert.deepEqual(legs.map(l => [l.flight, l.state]), [['EK 3', 'cancelled']])
+})
+
+const table = { KAL952: ['OMDB', 'RKSI'], UAE384: ['OMDB', 'VTBS', 'VHHH'] }
+const plane = (flight, lat, lon, track, extra = {}) => ({ flight, lat, lon, track, alt_baro: 35000, seen_pos: 3, t: 'B77W', ...extra })
+test('노선표에 있고, 그 길 위에서 그쪽으로 가는 비행기만 센다', () => {
+  const at = list => seenLegs(list, table, NOW).map(l => `${l.from}-${l.to}`)
+  assert.deepEqual(at([plane('KAL952 ', 37.5, 124.5, 90)]), ['DXB-ICN'])
+  assert.deepEqual(at([plane('KAL952', 30, 80, 250)]), [], '반대로 가는 비행기')
+  assert.deepEqual(at([plane('KAL952', 5, 100, 60)]), [], '길에서 먼 비행기')
+  assert.deepEqual(at([plane('KAL999', 37.5, 124.5, 90)]), [], '노선을 모르는 비행기')
+  assert.deepEqual(at([plane('KAL952', 25.2, 55.4, 90, { alt_baro: 'ground' })]), [], '땅에 있는 비행기')
+  assert.deepEqual(at([plane('KAL952', 37.5, 124.5, 90, { seen_pos: 900 })]), [], '오래된 위치')
+  assert.deepEqual(at([plane('UAE384', 19, 107, 60)]), ['BKK-HKG'])
+})
+
+test('직항이 있으면 직항을, 갈아타는 길은 두 구간이 모두 확인될 때만 보여 준다', () => {
+  const legs = [leg('DXB', 'HKG'), leg('HKG', 'ICN'), leg('DOH', 'HKG'), leg('DXB', 'ICN', { proof: 'seen' }), leg('DXB', 'BKK')]
+  const w = findWays({ from: 'AE', to: 'KR', legs, now: NOW })
+  assert.deepEqual(w.direct.map(x => x.map(l => `${l.from}-${l.to}`)), [['DXB-ICN']])
+  assert.deepEqual(w.stops.map(x => x.map(l => `${l.from}-${l.to}`)), [['DXB-HKG', 'HKG-ICN']])
+})
+test('결항된 편과 오래된 편은 길의 근거로 쓰지 않는다', () => {
+  const w = findWays({ from: 'AE', to: 'KR', legs: [leg('DXB', 'ICN', { state: 'cancelled' }), leg('AUH', 'ICN', { at: NOW - 49 * H })], now: NOW })
+  assert.equal(w.direct.length, 0); assert.equal(w.cancelled.length, 1)
+})
+test('여행 금지인 나라를 거치는 길은 권하지 않는다', () => {
+  assert.equal(findWays({ from: 'AE', to: 'KR', legs: [leg('DXB', 'IKA'), leg('IKA', 'ICN')], now: NOW, levels: { IR: 4 } }).stops.length, 0)
+})
+test('이웃 나라로 나가는 길은 덜 위험한 나라부터 보여 준다', () => {
+  const w = findWays({ from: 'AE', to: 'near', legs: [leg('DXB', 'BGW'), leg('DXB', 'MCT'), leg('DXB', 'AUH'), leg('DXB', 'HKG')], now: NOW, levels: { IQ: 4, OM: 2 } })
+  assert.deepEqual(w.near.map(l => l.to), ['MCT'])
+})
+test('같은 길은 가장 최근 것 하나만 남기고 오래된 것은 버린다', () => {
+  const kept = addLegs([leg('DXB', 'HKG', { at: NOW - 5 * H }), leg('AUH', 'HKG', { at: NOW - 60 * H })], [leg('DXB', 'HKG', { at: NOW - H })], NOW)
+  assert.deepEqual(kept.map(l => [l.from, l.at]), [['DXB', NOW - H]])
+})
+
+const draw = (over = {}) => renderWays({ lang: 'ko', siteUrl: 'https://x.test', layout, legs: [], checkedAt: NOW - H, now: NOW, levels: {}, ...over })
+test('아무 나라도 미리 고르지 않는다', () => assert.doesNotMatch(draw(), /<option value="[A-Za-z]+"[^>]* selected/))
+test('못 찾았을 때 비행기가 없다고 하지 않는다', () => {
+  const html = draw({ from: 'AE', to: 'KR' })
+  assert.match(html, /비행기가 없다는 뜻은 아닙니다/); assert.match(html, /tel:\+82-2-3210-0404/)
+})
+test('자료를 오래 못 받았으면 길이 없다고 하지 않고 확인 안 됨이라고 한다', () => assert.match(draw({ from: 'AE', to: 'KR', checkedAt: NOW - 5 * H }), /확인 안 됨/))
+test('길마다 근거와 언제 확인했는지를 적는다', () => {
+  const html = draw({ from: 'AE', to: 'KR', legs: [leg('DXB', 'HKG', { flight: 'EK 382', late: 45 }), leg('HKG', 'ICN', { airline: 'KAL', flight: 'KE 2012' })] })
+  assert.match(html, /두바이.*홍콩.*인천/s); assert.match(html, /EK 382/); assert.match(html, /1시간 전/); assert.match(html, /45분 늦/); assert.match(html, /홍콩공항/); assert.match(html, /좌석/)
+})
+test('수신기가 적은 나라는 그렇다고 밝힌다', () => { assert.match(draw({ from: 'IR', to: 'KR' }), /수신기가 적어/); assert.doesNotMatch(draw({ from: 'AE', to: 'KR' }), /수신기가 적어/) })
+test('주소에 이상한 값을 넣어도 화면에 나오지 않는다', () => assert.doesNotMatch(draw({ from: '<script>x', to: '"><b>' }), /<script>x|"><b>/))
+test('사람이 탈 수 없는 화물기, 군용기, 모르는 항공사는 길의 근거로 쓰지 않는다', () => {
+  const t = { KAL9314: ['VHHH', 'RKSI'], KAL607: ['VHHH', 'RKSI'], CPA3280: ['VHHH', 'RKSI'], BOX715: ['VHHH', 'RKSI'] }
+  const n = (flight, extra) => seenLegs([plane(flight, 30, 121, 20, { t: 'B77W', ...extra })], t, NOW).length
+  assert.equal(n('KAL607'), 1)
+  assert.equal(n('KAL9314'), 0, '화물편 번호'); assert.equal(n('CPA3280'), 0, '화물편 번호'); assert.equal(n('BOX715'), 0, '화물 항공사')
+  assert.equal(n('KAL607', { t: 'B77L' }), 0, '화물기로 많이 쓰는 기종'); assert.equal(n('KAL607', { t: undefined }), 0, '기종을 모르는 비행기'); assert.equal(n('KAL607', { dbFlags: 1 }), 0, '군용기')
+})
+test('지금 있는 나라보다 위험한 이웃 나라로는 보내지 않는다', () => {
+  const near = levels => findWays({ from: 'TR', to: 'near', legs: [leg('IST', 'AMM'), leg('IST', 'GYD')], now: NOW, levels }).near.map(l => l.to)
+  assert.deepEqual(near({ TR: 2, JO: 3 }), ['GYD']); assert.deepEqual(near({ TR: 3, JO: 3 }), ['AMM', 'GYD'])
+})

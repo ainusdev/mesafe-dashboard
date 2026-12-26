@@ -166,15 +166,17 @@ function nextWait({ remaining, resetSec, calls }) {
 const ask = url => axios.get(url, { timeout: 20000, headers: { 'User-Agent': 'mesafe-dashboard', ...(process.env.ADSBLOL_KEY ? { 'x-api-key': process.env.ADSBLOL_KEY } : {}) } })
 
 // → { aircraft, waitMs }. 원 몇 개가 실패해도 받은 만큼 쓰고, 모두 실패하면 오류를 낸다.
-async function fetchAircraft(get = ask) {
-  const done = await Promise.allSettled(CONFIG.points.map(([lat, lon]) => get(`${CONFIG.url}/${lat}/${lon}/${CONFIG.radiusNm}`)))
+// watch: 길을 찾을 때만 도착하는 쪽 하늘도 하나씩 더 받는다. raw 는 거르지 않은 자료다.
+async function fetchAircraft(get = ask, watch = false) {
+  const at = ([lat, lon]) => get(`${CONFIG.url}/${lat}/${lon}/${CONFIG.radiusNm}`), done = await Promise.allSettled(CONFIG.points.map(at))
+  for (const p of watch ? CONFIG.watch : []) done.push(...await Promise.allSettled([at(p)]))
   const ok = done.filter(r => r.status === 'fulfilled').map(r => r.value)
   if (!ok.length) throw done[0].reason
   const low = key => Math.min(...ok.map(r => parseInt(r.headers?.[key], 10)).filter(Number.isFinite))
   const aircraft = merge(ok.map(r => r.data?.ac || []))
-  const waitMs = nextWait({ remaining: low('x-ratelimit-remaining'), resetSec: low('x-ratelimit-reset'), calls: CONFIG.points.length })
+  const waitMs = nextWait({ remaining: low('x-ratelimit-remaining'), resetSec: low('x-ratelimit-reset'), calls: CONFIG.points.length + CONFIG.watch.length })
   log('Aircraft', `${aircraft.length} aircraft, ${done.length - ok.length} of ${done.length} areas failed, next in ${Math.round(waitMs / 60000)} min`)
-  return { aircraft, waitMs }
+  return { aircraft, waitMs, raw: ok.flatMap(r => r.data?.ac || []) }
 }
 
 module.exports = { CONFIG, merge, nextWait, fetchAircraft }

@@ -7,8 +7,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 
 // 화면 한 장: 왼쪽 경도, 위쪽(메르카토르), 1도에 몇 칸, 크기
 const makeView = (key, west, top, k, w, h) => ({ key, w, h, k, west, at: ([x, y]) => [(x - west) * k, (top - mercator(y)) * k], bbox: [west, top - h / k, west + w / k, top].map(n => Math.round(n * METERS)).join(',') })
-const { west, east, south, north, width } = CONFIG.home, HOME_K = width / (east - west)
-const HOME = makeView('home', west, mercator(north), HOME_K, width, Math.round((mercator(north) - mercator(south)) * HOME_K))
+const wide = (key, { west, east, south, north, width }) => { const k = width / (east - west); return makeView(key, west, mercator(north), k, width, Math.round((mercator(north) - mercator(south)) * k)) }
+const HOME = wide('home', CONFIG.home), WAYS = wide('ways', CONFIG.ways), HOME_K = HOME.k
 // 나라가 휴대폰 화면에도 다 들어오게 맞춘다. 제목 자리를 비우려고 조금 아래에 둔다.
 function viewOf(country) {
   const { width: w, height: h, phoneWidth, minDegrees } = CONFIG.country, pts = country.polys.flat(2), xs = pts.map(p => p[0]), ys = pts.map(p => mercator(p[1]))
@@ -67,4 +67,4 @@ function renderMap({ view, lang, now, levels = {}, strikes = [], countries, labe
   }).join('')
   return `<svg viewBox="0 0 ${view.w} ${view.h}" preserveAspectRatio="xMidYMax slice" role="group" aria-label="${t.alt}">${nightMask(now, view)}${img('day')}${img('night')}${areas}${names}${pins}</svg><a class="credit" href="${CONFIG.photo.credit}" rel="noopener">${t.photo}</a>`
 }
-module.exports = { HOME, viewOf, sun, nightPath, renderMap, photoUrl }
+module.exports = { HOME, WAYS, viewOf, sun, nightPath, renderMap, photoUrl }
