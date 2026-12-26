@@ -255,14 +255,16 @@ test('검색 제목과 미리보기 제목에는 건수를 넣지 않고, 두 �
   assert.doesNotMatch(spa.match(/<title>([^<]+)<\/title>/)[1], /\d+\s*(건|rumor)/i)
 })
 
-test('휴대폰에서는 길 찾기 버튼이 한 줄을 다 쓰고, 위쪽 버튼이 화면 밖으로 나가야 원형 버튼이 나타난다', () => {
+test('휴대폰에서는 길 찾기 버튼이 한 줄을 다 쓰고, 위쪽 버튼이 화면 밖으로 나가야 길 찾기 원이 나타나며 텔레그램과 커피 원은 늘 보인다', () => {
   const ko = renderIndex({ lang: 'ko', siteUrl: SITE, botName: 'mesafe_bot', rows: {}, now: NOW, news: [], strikes: [] })
   const en = renderIndex({ lang: 'en', siteUrl: SITE, botName: 'mesafe_bot', rows: {}, now: NOW, news: [], strikes: [] })
   const css = ko.match(/<style>([\s\S]*?)<\/style>/)[1]
   assert.match(css, /@media\(max-width:640px\)\{\.go \.main\{width:100%/)
   assert.match(css, /\.fabs\{position:fixed;right:16px;bottom:calc\(16px \+ env\(safe-area-inset-bottom\)\);z-index:40;display:flex;flex-direction:column;align-items:flex-end;gap:10px\}/)
   assert.match(css, /\.fab\{[^}]*width:48px;height:48px;border-radius:50%/)
-  assert.match(css, /\.fab-way:not\(\.on\),\.fab-tg:not\(\.on\)\{[^}]*opacity:0[^}]*visibility:hidden/) // 위쪽 버튼이 보이는 동안에는 두 원이 숨어 있다
+  assert.match(css, /\.fab-way:not\(\.on\)\{[^}]*opacity:0[^}]*visibility:hidden/) // 위쪽 길 찾기 버튼이 보이는 동안에는 길 찾기 원만 숨는다
+  assert.doesNotMatch(css, /\.fab-tg[^{]*\{[^}]*visibility:hidden/) // 텔레그램 원은 커피 원처럼 늘 보인다
+  assert.doesNotMatch(css, /\.fab-tg:not\(\.on\)/)
   assert.match(css, /\.fab-tg\{background:#26a5e4;color:#fff\}/); assert.match(css, /\.fab-coffee\{background:#ffdd00;color:#14213a\}/)
   assert.match(css, /\.fab::after\{content:none!important\}/)
   const order = ['fab-way', 'fab-tg', 'fab-coffee'].map(c => ko.indexOf(`class="fab ${c}`)); assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2])
@@ -271,12 +273,13 @@ test('휴대폰에서는 길 찾기 버튼이 한 줄을 다 쓰고, 위쪽 버�
     assert.match(h, new RegExp(`<a class="fab fab-tg" data-ev="open_telegram" href="https://t\\.me/mesafe_bot" rel="noopener" aria-label="${tg}" title="${tg}"`))
     assert.match(h, new RegExp(`<a class="fab fab-coffee" data-ev="donate" href="https://buymeacoffee\\.com/ainus" rel="noopener" aria-label="${coffee}" title="${coffee}"`))
   }
-  assert.match(ko, /w\('\.go \.main','\.fab-way'\);w\('\.go a\[data-ev="open_telegram"\]','\.fab-tg'\)/); assert.match(ko, /classList\.toggle\('on',!c\[0\]\.isIntersecting\)\)\.observe\(b\)/)
+  assert.match(ko, /w\('\.go \.main','\.fab-way'\)\}<\/script>/); assert.doesNotMatch(ko, /w\('\.go a\[data-ev="open_telegram"\]'/); assert.match(ko, /classList\.toggle\('on',!c\[0\]\.isIntersecting\)\)\.observe\(b\)/)
+  assert.match(ko, /<a class="fab fab-tg" data-ev="open_telegram"/); assert.doesNotMatch(ko, /fab-tg on/) // 텔레그램 원은 on 없이도 늘 보인다
   const c = page({ botName: 'mesafe_bot' })
   assert.match(c, /<a class="fab fab-way" data-ev="open_ways" href="\/en\/ways\?from=SA"/); assert.match(c, /<a class="fab fab-tg" data-ev="open_telegram" href="https:\/\/t\.me\/mesafe_bot\?start=SA"/)
   assert.doesNotMatch(renderIndex({ lang: 'ko', siteUrl: SITE, rows: {}, now: NOW, news: [], strikes: [] }), /<a class="fab fab-tg"/)
   const info = renderInfo({ lang: 'ko', key: 'about', siteUrl: SITE, botName: 'mesafe_bot' })
-  assert.match(info, /<a class="fab fab-way on"/); assert.match(info, /<a class="fab fab-tg on"/)
+  assert.match(info, /<a class="fab fab-way on"/); assert.match(info, /<a class="fab fab-tg" data-ev="open_telegram"/); assert.doesNotMatch(info, /fab-tg on/)
   const { renderWays } = createRequire(import.meta.url)('../server/lib/routes.js'), ways = renderWays({ lang: 'ko', siteUrl: SITE, legs: [], checkedAt: NOW, now: NOW, botName: 'mesafe_bot' })
-  assert.doesNotMatch(ways, /<a class="fab fab-way"/); assert.match(ways, /<a class="fab fab-tg on"/); assert.match(ways, /<a class="fab fab-coffee"/)
+  assert.doesNotMatch(ways, /<a class="fab fab-way"/); assert.match(ways, /<a class="fab fab-tg" data-ev="open_telegram"/); assert.match(ways, /<a class="fab fab-coffee"/)
 })

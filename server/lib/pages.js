@@ -99,20 +99,20 @@ const move=()=>{if(!list)return;list.append(...first);const li=me.value&&list.qu
 try{me.value=localStorage.mesafeMe||''}catch{}if(me.selectedIndex<0)me.value=''
 me.onchange=()=>{try{localStorage.mesafeMe=me.value}catch{}show();move()};show();move();setInterval(show,15000)})</script>`
 
-// 오른쪽 아래에 원형 버튼을 세로로 세운다. 위쪽 길 찾기 버튼과 텔레그램 링크가 화면 밖으로 나가면 그 원이 나타나고, 커피는 늘 있다.
+// 오른쪽 아래에 원형 버튼을 세로로 세운다. 길 찾기 원은 위쪽 길 찾기 버튼이 화면 밖으로 나가면 나타나고, 텔레그램과 커피는 늘 있다.
 const FAB_ICON = {
   way: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 8.5-2 4.5-4.5 2 2-4.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   tg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9.8 18.6l.3-4.2 7.7-6.9c.3-.3-.1-.5-.5-.2L7.7 13.3l-4.1-1.3c-.9-.3-.9-.9.2-1.3l16-6.2c.7-.3 1.4.2 1.2 1.3l-2.7 12.8c-.2.9-.7 1.1-1.5.7L12.6 16.3l-2 1.9c-.2.2-.4.4-.8.4z"/><circle cx="18.6" cy="5.4" r="2.7" fill="#fff" stroke="#26a5e4" stroke-width="1.6"/></svg>',
 }
-const FAB_WATCH = `<script>{const w=(s,f)=>{const b=document.querySelector(s),e=document.querySelector(f);if(!b||!e)return;window.IntersectionObserver?new IntersectionObserver(c=>e.classList.toggle('on',!c[0].isIntersecting)).observe(b):e.classList.add('on')};w('.go .main','.fab-way');w('.go a[data-ev="open_telegram"]','.fab-tg')}</script>`
-// way·tg: 'watch' 위쪽 버튼이 화면 밖으로 나가면 보임, 'show' 늘 보임, '' 넣지 않음
-function fabStack(lang, t, { botName = '', iso = '', way = 'show', tg = 'show' } = {}) {
+const FAB_WATCH = `<script>{const w=(s,f)=>{const b=document.querySelector(s),e=document.querySelector(f);if(!b||!e)return;window.IntersectionObserver?new IntersectionObserver(c=>e.classList.toggle('on',!c[0].isIntersecting)).observe(b):e.classList.add('on')};w('.go .main','.fab-way')}</script>`
+// way: 'watch' 위쪽 버튼이 화면 밖으로 나가면 보임, 'show' 늘 보임, '' 넣지 않음. 텔레그램과 커피는 늘 보인다
+function fabStack(lang, t, { botName = '', iso = '', way = 'show' } = {}) {
   const a = (cls, ev, href, label, icon, rel = '') => `<a class="fab ${cls}" data-ev="${ev}" href="${esc(href)}"${rel} aria-label="${esc(label)}" title="${esc(label)}">${icon}</a>`
   const out = []
   if (way) out.push(a(`fab-way${way === 'show' ? ' on' : ''}`, 'open_ways', `/${lang}/ways${iso ? `?from=${esc(iso)}` : ''}`, t.ways, FAB_ICON.way))
-  if (botName) out.push(a(`fab-tg${tg === 'show' ? ' on' : ''}`, 'open_telegram', `https://t.me/${esc(botName)}${iso ? `?start=${esc(iso)}` : ''}`, t.tgSub, FAB_ICON.tg, ' rel="noopener"'))
+  if (botName) out.push(a('fab-tg', 'open_telegram', `https://t.me/${esc(botName)}${iso ? `?start=${esc(iso)}` : ''}`, t.tgSub, FAB_ICON.tg, ' rel="noopener"'))
   out.push(a('fab-coffee', 'donate', SITE.coffeeUrl, t.coffee, CUP, ' rel="noopener"'))
-  return `<div class="fabs">${out.join('')}</div>${way === 'watch' || tg === 'watch' ? FAB_WATCH : ''}`
+  return `<div class="fabs">${out.join('')}</div>${way === 'watch' ? FAB_WATCH : ''}`
 }
 
 // 검색 엔진에 알려 주는 구조. 없는 것은 지어내지 않는다.
@@ -181,7 +181,7 @@ ${osint ? `<h2 id="hits"${strikes.length ? ' class="hot"' : ''}>${t.hitsH}</h2>$
 ${rows ? `<table><tr><th>${t.time}</th><th>${t.power}</th><th>${t.place}</th></tr>${rows}</table>` : ''}
 <h2>${t.official}</h2><ul class="plain">${t.links.map(([l, u]) => `<li><a${u.startsWith('tel:') ? ' class="call"' : ''} href="${u}" rel="noopener">${l}</a></li>`).join('')}</ul></section></div>
 <p class="go"><a href="/${lang}">${t.all}</a></p>`
-  return layout({ kind: 'country', alarm: alarmBar(t, strikes, { lang, now }), lang, path: `/${country.slug}`, title: t.title(name), ogTitle: t.ogCountry(name), desc: t.desc(name), siteUrl, body, hero, summary: osint && summaryText({ country, lang, state, now, siteUrl }), fabs: { botName, iso: country.iso, way: 'watch', tg: 'watch' }, jsonLd: countryLd({ country, lang, siteUrl, title: t.title(name), desc: t.desc(name) }) })
+  return layout({ kind: 'country', alarm: alarmBar(t, strikes, { lang, now }), lang, path: `/${country.slug}`, title: t.title(name), ogTitle: t.ogCountry(name), desc: t.desc(name), siteUrl, body, hero, summary: osint && summaryText({ country, lang, state, now, siteUrl }), fabs: { botName, iso: country.iso, way: 'watch' }, jsonLd: countryLd({ country, lang, siteUrl, title: t.title(name), desc: t.desc(name) }) })
 }
 
 // 공항마다 마지막으로 뜬 것이 확인된 비행기. 이름을 직접 확인한 공항과, 뜬 비행기가 있는 공항을 보여 준다.
@@ -235,7 +235,7 @@ function renderIndex({ lang, siteUrl, rows, botName, now, news, strikes }) {
   const at = now || Date.now(), hero = { title: t.h1, line: placePicker(t, lang), map: renderMap({ view: HOME, lang, now: at, countries: COUNTRIES, labels: true, strikes: strikes || [], levels: Object.fromEntries(COUNTRIES.map(c => [c.iso, levelOf(line(c).advice)])) }) }
   const body = `<p class="note">${t.warn}</p><p class="go"><a class="main" data-ev="open_ways" href="/${lang}/ways">${t.ways}</a>${tgButton(t, botName)}<a class="desk" data-ev="open_board" href="/${lang}/board">${t.board}</a></p>
 <div class="cols"><section><h2 id="hits"${strikes?.length ? ' class="hot"' : ''}>${t.hitsH}</h2>${hits}<h2>${t.fresh}</h2>${latest}</section><section><h2>${t.byCountry}</h2><p class="note">${t.noteOne}</p>${list}</section></div>`
-  return layout({ lang, path: '', title: `${t.index} | MESAFE`, desc: t.indexDesc, siteUrl, body, hero, alarm: alarmBar(t, strikes, { lang, now: at }), summary: rows && now ? indexText({ lang, rows, now, siteUrl }) : '', fabs: { botName, way: 'watch', tg: 'watch' }, jsonLd: websiteLd({ lang, siteUrl, desc: t.indexDesc }) })
+  return layout({ lang, path: '', title: `${t.index} | MESAFE`, desc: t.indexDesc, siteUrl, body, hero, alarm: alarmBar(t, strikes, { lang, now: at }), summary: rows && now ? indexText({ lang, rows, now, siteUrl }) : '', fabs: { botName, way: 'watch' }, jsonLd: websiteLd({ lang, siteUrl, desc: t.indexDesc }) })
 }
 
 // 검색에 알리는 지도. 언어별 짝이 있는 주소에는 서로를 가리키는 hreflang 을 붙이고, 마지막으로 자료를 받은 날을 적는다.
