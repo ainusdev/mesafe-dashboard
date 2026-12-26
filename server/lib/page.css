@@ -12,7 +12,7 @@ a{color:var(--act)}ul{margin:0;padding:0;list-style:none}button{font:inherit;col
 .hero text{font-weight:700;font-size:15px;fill:#fff;paint-order:stroke;stroke:rgba(4,14,30,.65);stroke-width:3px;stroke-linejoin:round;letter-spacing:-.02em}
 .hero rect{fill:transparent}.edge{fill:transparent;stroke:#fff;stroke-opacity:.45;stroke-width:1}a:hover .edge{fill:rgba(255,255,255,.14)}
 .hero circle{stroke:rgba(4,14,30,.6);stroke-width:1.3}.l0{fill:#dfe4e8}.l1{fill:#8fe0a4}.l2{fill:#ffe07a}.l3{fill:#ffb347}.l4{fill:#ff6b57}
-.hit circle{fill:none;stroke:#fff;stroke-width:2}.hit path{fill:#e3170a;stroke:#fff;stroke-width:1.6;stroke-linejoin:round}
+.hit path{fill:#e3170a;stroke:#fff;stroke-width:1.8}.hero .hit circle{fill:#fff;stroke:none}.hit.stopped path{fill:#fff;stroke:#e3170a}.hero .hit.stopped circle{fill:#e3170a}
 .credit{position:absolute;right:12px;bottom:6px;z-index:2;font-size:11.5px;color:#fff;text-decoration:none}
 main{max-width:1120px;margin:auto;padding:0 20px 24px}main.text{max-width:720px}main.text h1{font-size:32px;letter-spacing:-.035em;line-height:1.25}
 h2{font-size:21px;letter-spacing:-.03em;margin:36px 0 6px;font-weight:800}

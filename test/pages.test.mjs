@@ -128,3 +128,11 @@ test('나라 화면에서 루머는 접혀 있고 루머라고 적혀 있다', (
   assert.ok(open > 0 && html.indexOf('</details>', open) > at); assert.match(html.slice(open, at), /루머/); assert.match(html, /사우디아라비아<\/h1>/)
   assert.doesNotMatch(html, /색 점은/, '나라 화면 지도에는 색 점이 없다'); assert.match(html, /미국 국무부 기준/)
 })
+test('공격 보도 위치를 목록으로도 적고, 못 찾은 것을 없었다고 하지 않는다', () => {
+  const base = { lang: 'ko', siteUrl: SITE, rows: {}, now: NOW, news: [] }, hit = (name, kind) => ({ name, kind, coords: [36.3, 33.5], title: 'Blast <x>', url: 'https://a.net/1', source: 'a.net', at: NOW - H, count: 1 })
+  const html = renderIndex({ ...base, strikes: [hit('Damascus', 'land'), hit('Dubai', 'sea'), hit('Riyadh', 'stopped')] })
+  for (const w of ['공격이 보도된 곳', '다마스쿠스', '두바이 앞바다', '리야드, 요격', '정확한 지점이 아닙니다', '직접 확인한 것도 아닙니다']) assert.ok(html.includes(w), w)
+  assert.ok(html.indexOf('공격이 보도된 곳') < html.indexOf('방금 들어온 보도')); assert.doesNotMatch(html, /<x>/)
+  assert.match(html, /흰 핀/); assert.doesNotMatch(renderIndex({ ...base, strikes: [hit('Damascus', 'land')] }), /흰 핀/); assert.doesNotMatch(html, /별은/)
+  assert.match(renderIndex({ ...base, strikes: [] }), /공격이 없었다는 뜻은 아닙니다/); assert.match(renderIndex({ ...base, news: null, strikes: null }), /공격 보도: 확인 안 됨/)
+})

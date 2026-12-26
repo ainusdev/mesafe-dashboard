@@ -63,7 +63,7 @@ const gkg = (title, url = 'https://a.net/1', date = '20261226104500') => { const
 test('뉴스 파일에서 중동 나라와 안전 낱말이 제목에 함께 있는 글만 고른다', () => {
   const out = parseGkg([gkg('Drones hit Saudi port &#x2019;overnight&#x2019;'), gkg('Saudi football final tonight'), gkg('Missile test in Korea'), 'broken\trow', ''].join('\n'))
   assert.equal(out.length, 1)
-  assert.deepEqual(out[0], { title: 'Drones hit Saudi port \u2019overnight\u2019', url: 'https://a.net/1', domain: 'a.net', seendate: '20261226T104500Z' })
+  assert.deepEqual(out[0], { title: 'Drones hit Saudi port \u2019overnight\u2019', url: 'https://a.net/1', domain: 'a.net', seendate: '20261226T104500Z', places: [] })
   assert.equal(labelReports(out, NOW).length, 1)
 })
 test('압축 파일 하나를 푼다. 깨진 파일은 오류로 알린다', () => {

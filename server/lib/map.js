@@ -1,5 +1,6 @@
 // 글 페이지의 지도. 시각과 자료를 받아 SVG 글자를 돌려주는 순수 함수만 둔다. 값은 data/map.json.
 const CONFIG = require('../data/map.json')
+const { strikeName } = require('./osint')
 const RAD = Math.PI / 180, METERS = 20037508.34 / 180
 const mercator = lat => Math.log(Math.tan(Math.PI / 4 + lat * RAD / 2)) / RAD
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
@@ -46,15 +47,24 @@ const outline = (polys, view) => polys.flatMap(poly => poly.map(ring => {
 })).join('')
 const photoUrl = (view, kind) => `${CONFIG.photo.url}?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=${CONFIG.photo[kind]}&STYLES=&CRS=EPSG:3857&BBOX=${view.bbox}&WIDTH=${Math.round(view.w * CONFIG.photo.scale)}&HEIGHT=${Math.round(view.h * CONFIG.photo.scale)}&FORMAT=image/jpeg`
 
-const T = { en: { level: n => `Level ${n}`, unknown: 'not confirmed', alt: 'Satellite map of the Middle East. Tap a country to open it.', photo: 'Photo: NASA', hit: p => `Attack reported in ${p}` }, ko: { level: n => `${n}단계`, unknown: '확인 안 됨', alt: '중동 위성 지도. 나라를 누르면 그 나라 화면이 열립니다.', photo: '사진 NASA', hit: p => `${p}, 공격 보도` } }
+const T = { en: { level: n => `Level ${n}`, unknown: 'not confirmed', alt: 'Satellite map of the Middle East. Tap a country to open it.', photo: 'Photo: NASA', hit: p => `Attack reported: ${p}` }, ko: { level: n => `${n}단계`, unknown: '확인 안 됨', alt: '중동 위성 지도. 나라를 누르면 그 나라 화면이 열립니다.', photo: '사진 NASA', hit: p => `${p}, 공격 보도` } }
 function renderMap({ view, lang, now, levels = {}, strikes = [], countries, labels }) {
   const t = T[lang], img = kind => `<image${kind === 'night' ? ' mask="url(#night)"' : ''} href="/photo/${view.key}-${kind}.jpg" width="${view.w}" height="${view.h}" preserveAspectRatio="none"/>`
   const hits = strikes.map(h => ({ ...h, p: view.at(h.coords) })).filter(({ p: [x, y] }) => x > 0 && x < view.w && y > 0 && y < view.h)
   const areas = countries.map(c => { const d = outline(c.polys, view); return labels ? `<a href="/${lang}/${c.slug}" tabindex="-1" aria-hidden="true"><path class="edge" d="${d}"/></a>` : `<path class="edge" d="${d}"/>` }).join('')
+  const taken = []   // 글자가 있는 자리. 겹치는 도시 이름은 적지 않는다
+  const box = (x, y, text, left) => { const w = [...text].reduce((n, ch) => n + (/[\u3000-\uffff]/.test(ch) ? 16 : 9), 0); return left ? [x - w, y - 11, x, y + 9] : [x, y - 11, x + w, y + 9] }
+  const free = b => b[0] > 0 && b[2] < view.w && taken.every(o => b[2] < o[0] || b[0] > o[2] || b[3] < o[1] || b[1] > o[3])
   const names = labels ? countries.map(c => {
     const [x, y] = view.at(CONFIG.labels[c.iso]).map(Math.round), left = CONFIG.labelLeft.includes(c.iso), name = CONFIG.short[lang][c.iso] || c.name[lang], lv = levels[c.iso] || 0
+    taken.push(box(left ? x - 11 : x + 11, y, name, left), [x - 7, y - 7, x + 7, y + 7])
     return `<a href="/${lang}/${c.slug}" aria-label="${esc(c.name[lang])}, ${lv ? t.level(lv) : t.unknown}"><rect x="${left ? x - 92 : x - 16}" y="${y - 19}" width="108" height="38"/><circle class="l${lv}" cx="${x}" cy="${y}" r="6"/><text x="${left ? x - 11 : x + 11}" y="${y + 5}"${left ? ' text-anchor="end"' : ''}>${esc(name)}</text></a>`
   }).join('') : ''
-  return `<svg viewBox="0 0 ${view.w} ${view.h}" preserveAspectRatio="xMidYMax slice" role="group" aria-label="${t.alt}">${nightMask(now, view)}${img('day')}${img('night')}${areas}${names}${hits.map(({ p: [x, y], place, url }) => `<a class="hit" href="${esc(url)}" rel="noopener nofollow" aria-label="${esc(t.hit(place))}"><rect x="${Math.round(x) - 18}" y="${Math.round(y) - 18}" width="36" height="36"/><path transform="translate(${Math.round(x)} ${Math.round(y)})" d="M0-11L3-4L10-6L6 0L10 6L3 4L0 11L-3 4L-10 6L-6 0L-10-6L-3-4Z"/></a>`).join('')}</svg><a class="credit" href="${CONFIG.photo.credit}" rel="noopener">${t.photo}</a>`
+  const pins = hits.map(({ p, kind = 'land', url, ...s }) => {
+    const [x, y] = p.map(Math.round), name = strikeName({ ...s, kind }, lang), side = [false, true].find(left => free(box(left ? x - 13 : x + 13, y - 15, name, left)))
+    if (side !== undefined) taken.push(box(side ? x - 13 : x + 13, y - 15, name, side))
+    return `<a class="hit ${kind}" href="${esc(url)}" rel="noopener nofollow" aria-label="${esc(t.hit(name))}" transform="translate(${x} ${y})"><rect x="-18" y="-32" width="36" height="38"/><path d="M0 0C-2-6-9-9-9-16A9 9 0 1 1 9-16C9-9 2-6 0 0Z"/><circle cy="-16" r="3.2"/>${side === undefined ? '' : `<text x="${side ? -13 : 13}" y="-10"${side ? ' text-anchor="end"' : ''}>${esc(name)}</text>`}</a>`
+  }).join('')
+  return `<svg viewBox="0 0 ${view.w} ${view.h}" preserveAspectRatio="xMidYMax slice" role="group" aria-label="${t.alt}">${nightMask(now, view)}${img('day')}${img('night')}${areas}${names}${pins}</svg><a class="credit" href="${CONFIG.photo.credit}" rel="noopener">${t.photo}</a>`
 }
 module.exports = { HOME, viewOf, sun, nightPath, renderMap, photoUrl }

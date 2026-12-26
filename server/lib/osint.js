@@ -5,6 +5,7 @@ const zlib = require('zlib')
 const axios = require('axios')
 const CONFIG = require('../data/osint.json')
 const COUNTRIES = require('../data/countries.json')
+const STRIKE = require('../data/strikes.json')
 
 const HOUR = 3600_000
 const REPORT_WINDOW = 24 * HOUR
@@ -60,7 +61,7 @@ function labelReports(articles, now) {
     // 통신사 글을 그대로 실은 사이트들은 한 곳으로 센다 — 제목이 다른 글과 다른 사이트가 둘 다 여럿이어야 한다
     const outlets = Math.min(new Set(items.map(i => host(i.domain))).size, new Set(items.map(i => [...words(i.title)].sort().join(' '))).size)
     const level = known(lead.domain) || outlets >= CONFIG.minOutlets ? 'reported' : 'rumor'
-    return { level, title: lead.title, url: lead.url, source: host(lead.domain), state: listed(CONFIG.stateOutlets, lead.domain), outlets, at: Math.max(...items.map(i => i.at)), isos: countriesIn(lead.title) }
+    return { level, title: lead.title, url: lead.url, source: host(lead.domain), state: listed(CONFIG.stateOutlets, lead.domain), outlets, at: Math.max(...items.map(i => i.at)), isos: countriesIn(lead.title), places: lead.places || [] }
   }).sort((a, b) => b.at - a.at)
 }
 // 제목에 중동 나라와 안전 낱말이 함께 있는 글만 남긴다
@@ -76,11 +77,21 @@ function withoutSiteName(title, domain) {
   }
   return keep.join('').trim() || title
 }
+// 제목에 이름이 나온 도시와 그 좌표. 나라 이름이나 바다 이름은 도시로 치지 않는다.
+const NOT_PLACES = new Set([...STRIKE.notPlaces, ...COUNTRIES.map(c => c.name.en)].map(n => n.toLowerCase()))
+function placesIn(title, locations) {
+  const found = new Map()
+  for (const l of String(locations || '').split(';').map(x => x.split('#'))) {
+    const name = (l[1] || '').split(',')[0].trim(), coords = [+l[6], +l[5]]
+    if (l[0] === '4' && name.length > 2 && coords.every(Number.isFinite) && !NOT_PLACES.has(name.toLowerCase()) && spaced(title).includes(spaced(name))) found.set(name, { name, coords })
+  }
+  return [...found.values()]
+}
 function parseGkg(tsv) {
   return tsv.split('\n').flatMap(row => {
     const c = row.split('\t'), title = withoutSiteName(decode(c[26]?.match(/<PAGE_TITLE>(.*?)<\/PAGE_TITLE>/)?.[1] || ''), c[3])
     if (!title || !/^\d{14}$/.test(c[1]) || !countriesIn(title).length || !CONFIG.safetyWords.some(w => spaced(title).includes(` ${w} `))) return []
-    return [{ title, url: c[4], domain: c[3], seendate: c[1].replace(/^(\d{8})(\d{6})$/, '$1T$2Z') }]
+    return [{ title, url: c[4], domain: c[3], seendate: c[1].replace(/^(\d{8})(\d{6})$/, '$1T$2Z'), places: placesIn(title, c[10]) }]
   })
 }
 // 파일이 하나 든 zip 을 푼다
@@ -95,6 +106,31 @@ function fileTimes(latest, hours) {
   const t0 = Date.parse(latest.replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/, '$1-$2-$3T$4:$5:$6Z'))
   return Array.from({ length: hours * 4 }, (_, i) => new Date(t0 - i * 900_000).toISOString().replace(/[-:T]/g, '').slice(0, 14))
 }
+// ─── 공격 보도 위치 ──────────────────────────────────────────────────────────
+// 제목이 '어느 도시에서 공격이 있었다'고 말할 때만 그 도시를 돌려준다. kind: land 땅, sea 앞바다, stopped 요격
+const has = (list, s) => new RegExp(`\\b(?:${list})\\b`, 'i').test(s)
+function strikeIn(title, places) {
+  if (!places?.length || title.includes('?') || has(STRIKE.exclude, title)) return null
+  const gap = n => `(?:(?!\\b(?:${STRIKE.breaks})\\b)[^,;:|]){0,${n}}?`
+  for (const p of [...places].sort((a, b) => b.name.length - a.name.length)) {
+    if (NOT_PLACES.has(p.name.toLowerCase())) continue
+    const name = p.name.replace(/[^a-z0-9]+/gi, '\\W+')
+    if (new RegExp(`\\b(?:${STRIKE.attack})\\b${gap(45)}\\b(?:${STRIKE.toward})\\b${gap(30)}\\b${name}\\b|\\b${name}\\s+(?:${STRIKE.attack})\\b`, 'i').test(title)) return { ...p, kind: has(STRIKE.stopped, title) ? 'stopped' : has(STRIKE.sea, title) ? 'sea' : 'land' }
+  }
+  return null
+}
+// 언론이 보도한 것만. 같은 도시의 같은 종류는 가장 새 소식 하나로 묶고 몇 건인지 센다.
+function strikesOf(reports) {
+  const by = new Map()
+  for (const r of [...reports].sort((a, b) => b.at - a.at)) {
+    const hit = r.level === 'reported' && strikeIn(r.title, r.places); if (!hit) continue
+    const key = `${hit.name}|${hit.kind}`, old = by.get(key)
+    if (old) old.count++; else by.set(key, { ...hit, title: r.title, url: r.url, source: r.source, state: r.state, at: r.at, count: 1 })
+  }
+  return [...by.values()]
+}
+const strikeName = (s, lang) => { const n = (lang === 'ko' && STRIKE.ko[s.name]) || s.name; return { ko: { land: n, sea: `${n} 앞바다`, stopped: `${n}, 요격` }, en: { land: n, sea: `Off ${n}`, stopped: `${n}, intercepted` } }[lang][s.kind || 'land'] }
+
 const forCountry = (items, iso) => items.filter(i => i.isos.includes(iso))
 
 const unxml = s => s.replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&#0?39;/g, "'").trim()
@@ -115,9 +151,9 @@ function parseUk(iso, slug, d) {
 
 const ago = (t, at, now) => { const m = Math.max(1, Math.round((now - at) / 60000)); return m < 60 ? t.min(m) : m < 1440 ? t.hour(Math.round(m / 60)) : new Date(at).toISOString().slice(0, 10) }
 // 소식 목록. 등급은 늘 글자로 적는다. countries: 어느 나라 소식인지 함께 적는다
-function newsList(items, { lang, now, countries }) {
+function newsList(items, { lang, now, countries, head }) {
   const t = T[lang], names = i => (i.isos || []).slice(0, 2).map(iso => COUNTRIES.find(c => c.iso === iso)?.name[lang]).filter(Boolean).join(', ')
-  return `<ul class="news">${items.map(i => `<li><a href="${esc(i.url)}" rel="noopener nofollow"><span><b>${esc((countries && names(i)) || (i.level === 'rumor' ? t.rumor : ''))}</b> ${[i.at && (i.dateOnly ? new Date(i.at).toISOString().slice(0, 10) : ago(t, i.at, now)), i.source, i.state && t.state, i.outlets > 1 && t.outlets(i.outlets)].filter(Boolean).map(esc).join(', ')}</span><q>${esc(i.title)}</q></a></li>`).join('')}</ul>`
+  return `<ul class="news">${items.map(i => `<li><a href="${esc(i.url)}" rel="noopener nofollow"><span><b>${esc((head && head(i)) || (countries && names(i)) || (i.level === 'rumor' ? t.rumor : ''))}</b> ${[i.at && (i.dateOnly ? new Date(i.at).toISOString().slice(0, 10) : ago(t, i.at, now)), i.source, i.state && t.state, i.outlets > 1 && t.outlets(i.outlets)].filter(Boolean).map(esc).join(', ')}</span><q>${esc(i.title)}</q></a></li>`).join('')}</ul>`
 }
 // 루머는 접어 두고, 펼치기 전부터 루머라고 적는다
 function renderOsint({ lang, official, reports, officialAt, reportsAt, now }) {
@@ -129,7 +165,7 @@ function renderOsint({ lang, official, reports, officialAt, reportsAt, now }) {
 }
 
 // ─── 받아 오기 ───────────────────────────────────────────────────────────────
-const state = { official: [], reports: [], officialAt: null, reportsAt: null }
+const state = { official: [], reports: [], strikes: [], officialAt: null, reportsAt: null }
 const get = (url, params, responseType) => axios.get(url, { params, responseType, timeout: 30000, headers: { 'User-Agent': 'mesafe-dashboard' } }).then(r => r.data)
 
 async function fetchOfficial() {
@@ -141,11 +177,14 @@ async function fetchOfficial() {
 }
 // GDELT 가 15분마다 공개하는 뉴스 파일. 검색 창구는 자주 막혀서 파일을 직접 읽고, 고른 글만 저장해 둔다.
 const GDELT = { list: 'https://data.gdeltproject.org/gdeltv2/lastupdate.txt', file: t => `https://storage.googleapis.com/data.gdeltproject.org/gdeltv2/${t}.gkg.csv.zip` }
+const STORE_VERSION = 2
 const STORE = path.join(__dirname, '..', 'cache', 'reports.json')
 let news = null // { files: [시각], articles: [...] }
 
 async function fetchReports() {
-  if (!news) { try { news = JSON.parse(fs.readFileSync(STORE, 'utf8')) } catch { news = { files: [], articles: [] } } }
+  if (!news) { try { news = JSON.parse(fs.readFileSync(STORE, 'utf8')) } catch { /* 처음이다 */ }
+    // 도시 좌표가 없던 때의 자료는 다시 받는다
+    if (news?.v !== STORE_VERSION) news = { files: [], articles: [] } }
   const latest = String(await get(GDELT.list)).match(/(\d{14})\.gkg\.csv\.zip/)?.[1]
   if (!latest) throw new Error('GDELT file list not understood')
   const times = fileTimes(latest, CONFIG.windowHours), todo = times.filter(t => !news.files.includes(t))
@@ -155,13 +194,14 @@ async function fetchReports() {
     for (const d of done) d.status === 'fulfilled' ? (news.files.push(d.value.t), news.articles.push(...d.value.found)) : failed++
   }
   const now = Date.now(), oldest = times[times.length - 1]
-  news = { files: news.files.filter(t => t >= oldest), articles: [...new Map(news.articles.map(a => [a.url, a])).values()].filter(a => now - seen(a.seendate) <= REPORT_WINDOW) }
+  news = { v: STORE_VERSION, files: news.files.filter(t => t >= oldest), articles: [...new Map(news.articles.map(a => [a.url, a])).values()].filter(a => now - seen(a.seendate) <= REPORT_WINDOW) }
   // 하루치의 대부분을 못 읽었으면 '소식 없음'이라고 말할 수 없다
   if (news.files.length < times.length * 0.8) throw new Error(`GDELT files missing: ${times.length - news.files.length}/${times.length}`)
   fs.mkdirSync(path.dirname(STORE), { recursive: true }); fs.writeFileSync(STORE, JSON.stringify(news))
-  Object.assign(state, { reports: labelReports(news.articles, now), reportsAt: now })
+  const reports = labelReports(news.articles, now)
+  Object.assign(state, { reports, strikes: strikesOf(reports), reportsAt: now })
   return { files: todo.length, failed, articles: news.articles.length, items: state.reports.length }
 }
-const osintFor = iso => ({ official: state.official.filter(i => i.iso === iso), reports: forCountry(state.reports, iso), officialAt: state.officialAt, reportsAt: state.reportsAt })
+const osintFor = iso => ({ official: state.official.filter(i => i.iso === iso), reports: forCountry(state.reports, iso), strikes: state.strikes, officialAt: state.officialAt, reportsAt: state.reportsAt })
 
-module.exports = { parseGkg, unzipFirst, fileTimes, LABELS: T, isFresh, similar, words, esc, snapshot: () => state, labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, newsList, fetchOfficial, fetchReports, osintFor }
+module.exports = { parseGkg, unzipFirst, fileTimes, LABELS: T, isFresh, similar, words, esc, snapshot: () => state, labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, newsList, strikeIn, strikesOf, strikeName, fetchOfficial, fetchReports, osintFor }

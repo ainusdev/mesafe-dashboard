@@ -4,7 +4,7 @@ const SITE = require('../data/site.json')
 const INFO = require('./info')
 const fs = require('fs')
 const path = require('path')
-const { renderOsint, newsList, isFresh } = require('./osint')
+const { renderOsint, newsList, strikeName, isFresh } = require('./osint')
 const { HOME, viewOf, renderMap } = require('./map')
 const CSS = fs.readFileSync(path.join(__dirname, 'page.css'), 'utf8')
 
@@ -29,6 +29,7 @@ const T = {
     stamp: d => `${d.toISOString().slice(5, 10).replace('-', '/')} ${d.toISOString().slice(11, 13)}:00 UTC`, live: (n, a, b, s) => `${n}: ${a} news reports, ${b} rumors (${s})`,
     counts: (a, b, c) => `Last 24 hours: ${a} news reports, ${b} rumors (unconfirmed), ${c} heat spots`, other: '한국어',
     cols: ['Country', 'US advice', 'News reports', 'Rumors', 'Heat spots'], unk: 'not confirmed', note: 'Dots show the US State Department travel advice level. Your own government may advise differently.', noteOne: 'The level is from the US State Department. Your own government may advise differently.',
+    hitsH: 'Where attacks were reported', hitsNote: 'Red pins are cities that news outlets named in attack reports in the last 24 hours. A pin marks the city, not the exact spot, and we have not checked the reports ourselves.', hitsStopped: 'A white pin means the attack was reported as intercepted.', hitsNone: 'We found no news headline in the last 24 hours that names an attacked city. That does not mean there were no attacks.', hitsUnknown: 'Attack reports: not confirmed. The news feed has not answered recently.',
     step: (n, words) => words, fresh: 'Latest reports', freshUnknown: 'Latest reports: not confirmed. The news feed has not answered recently.', freshNone: 'No new reports in the last 24 hours.', byCountry: 'By country', rep: n => `News <b>${n}</b>`, rum: n => `Rumors ${n}`,
   },
   ko: {
@@ -48,6 +49,7 @@ const T = {
     stamp: d => { const k = new Date(d.getTime() + 9 * HOUR).toISOString(); return `${k.slice(5, 10).replace('-', '/')} ${k.slice(11, 13)}시 한국시간` }, live: (n, a, b, s) => `${n}: 언론 보도 ${a}건, 루머 ${b}건 (${s})`,
     counts: (a, b, c) => `최근 24시간: 언론 보도 ${a}, 루머 ${b}(미확인), 위성 열점 ${c}`, other: 'English',
     cols: ['나라', '미국 정부 안내', '언론 보도', '루머', '열점'], unk: '확인 안 됨', note: '색 점은 미국 국무부 여행 안내 단계입니다. 한국 외교부 경보와 다를 수 있습니다.', noteOne: '단계는 미국 국무부 기준입니다. 한국 외교부 경보와 다를 수 있습니다.',
+    hitsH: '공격이 보도된 곳', hitsNote: '빨간 핀은 최근 24시간 동안 언론이 공격을 보도한 도시입니다. 정확한 지점이 아닙니다. 저희가 직접 확인한 것도 아닙니다.', hitsStopped: '흰 핀은 막아 냈다고 보도된 곳입니다.', hitsNone: '최근 24시간 뉴스 제목에서 공격받은 도시 이름을 찾지 못했습니다. 공격이 없었다는 뜻은 아닙니다.', hitsUnknown: '공격 보도: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.',
     step: (n, words) => `${n}단계 ${{ 1: '일반 주의', 2: '주의 강화', 3: '여행 재고', 4: '여행 금지' }[n] || words}`, fresh: '방금 들어온 보도', freshUnknown: '새 보도: 확인 안 됨. 뉴스 자료를 최근에 받지 못했습니다.', freshNone: '최근 24시간 동안 새 보도가 없습니다.', byCountry: '나라별', rep: n => `보도 <b>${n}</b>`, rum: n => `루머 ${n}`,
   },
 }
@@ -76,6 +78,7 @@ const ANALYTICS = `<script async src="https://www.googletagmanager.com/gtag/js?i
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-ev]');if(!b)return;const ev=b.dataset.ev,s=document.getElementById('sum');gtag('event',ev,{page_path:location.pathname});if(!s||(ev!=='share'&&ev!=='copy'))return;const text=s.textContent;if(ev==='share'&&navigator.share){try{await navigator.share({text})}catch{}return}try{await navigator.clipboard.writeText(text);b.textContent=b.dataset.done}catch{s.parentElement.open=true}})</script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"${SITE.cloudflareAnalyticsToken}"}'></script>`
 
+const pinNote = (t, strikes) => `${t.hitsNote}${strikes.some(s => s.kind === 'stopped') ? ` ${t.hitsStopped}` : ''}`
 const levelOf = advice => +(/Level (\d)/.exec(advice || '')?.[1] || 0)
 const stepText = (t, advice) => (advice ? `<span class="s s${levelOf(advice)}">${esc(t.step(levelOf(advice), advice))}</span>` : `<span class="s s0">${t.unk}</span>`)
 const clock = (lang, now, timeZone) => new Intl.DateTimeFormat(lang, { timeZone, hour: 'numeric', minute: '2-digit' }).format(now)
@@ -115,8 +118,9 @@ function renderCountry({ country, lang, fires, airports, checkedAt, now, siteUrl
     const n = nearest(f.coords)
     return `<tr><td>${new Date(f.acqTimestamp).toISOString().slice(5, 16).replace('T', ' ')}</td><td>${Math.round(f.frp || 0)}</td><td>${n ? t.near(Math.round(n.d), esc(n.a.iata)) : t.none}</td></tr>`
   }).join('')
-  const hero = { small: true, title: name, line: stepText(t, sum?.advice).replace(/class="s s\d"/, 'class="s"'), map: renderMap({ view: viewOf(country), lang, now, countries: COUNTRIES, strikes: osint?.strikes }) }
-  const body = `<p class="note">${t.noteOne} ${t.warn}</p>
+  const strikes = osint && isFresh('reports', osint.reportsAt, now) ? osint.strikes || [] : []
+  const hero = { small: true, title: name, line: stepText(t, sum?.advice).replace(/class="s s\d"/, 'class="s"'), map: renderMap({ view: viewOf(country), lang, now, countries: COUNTRIES, strikes }) }
+  const body = `<p class="note">${t.noteOne} ${t.warn}${hero.map.includes('class="hit ') ? ` ${pinNote(t, strikes)}` : ''}</p>
 <p class="go">${tgButton(t, botName, country.iso)}<a data-ev="open_map" href="/map">${t.map}</a></p>
 ${osint ? renderOsint({ ...osint, lang, now }) : ''}
 <h2>${t.what}</h2><p>${known ? t.count(spots.length) : t.unknown}${known ? ` <span class="muted">${t.checked(Math.max(0, Math.round((now - checkedAt) / 60000)))}</span>` : ''}</p><p>${t.whatText}</p>
@@ -160,9 +164,10 @@ function renderIndex({ lang, siteUrl, rows, botName, now, news, strikes }) {
   const list = `<ul class="rows">${sorted.map(c => { const r = line(c); return `<li><a href="/${lang}/${c.slug}"><strong>${c.name[lang]}</strong>${stepText(t, r.advice)}<span>${t.rep(num(r.reported))}</span><span>${t.rum(num(r.rumor))}</span></a></li>` }).join('')}</ul>`
   const fresh = (news || []).filter(r => r.level === 'reported').sort((a, b) => b.at - a.at).slice(0, 6)
   const latest = !news ? `<p>${t.freshUnknown}</p>` : fresh.length ? newsList(fresh, { lang, now, countries: true }) : `<p>${t.freshNone}</p>`
-  const at = now || Date.now(), hero = { title: t.h1, line: t.clock(clock(lang, at, 'Asia/Riyadh'), clock(lang, at, 'Asia/Seoul')), map: renderMap({ view: HOME, lang, now: at, countries: COUNTRIES, labels: true, strikes, levels: Object.fromEntries(COUNTRIES.map(c => [c.iso, levelOf(line(c).advice)])) }) }
+  const hits = !strikes ? `<p>${t.hitsUnknown}</p>` : strikes.length ? `<p class="note">${pinNote(t, strikes)}</p>${newsList(strikes, { lang, now, head: s => strikeName(s, lang) })}` : `<p>${t.hitsNone}</p>`
+  const at = now || Date.now(), hero = { title: t.h1, line: t.clock(clock(lang, at, 'Asia/Riyadh'), clock(lang, at, 'Asia/Seoul')), map: renderMap({ view: HOME, lang, now: at, countries: COUNTRIES, labels: true, strikes: strikes || [], levels: Object.fromEntries(COUNTRIES.map(c => [c.iso, levelOf(line(c).advice)])) }) }
   const body = `<p class="note">${t.note} ${t.warn}</p><p class="go">${tgButton(t, botName)}<a data-ev="open_map" href="/map">${t.map}</a></p>
-<div class="cols"><section><h2>${t.fresh}</h2>${latest}</section><section><h2>${t.byCountry}</h2>${list}</section></div>`
+<div class="cols"><section><h2>${t.hitsH}</h2>${hits}<h2>${t.fresh}</h2>${latest}</section><section><h2>${t.byCountry}</h2>${list}</section></div>`
   return layout({ lang, path: '', title: `${t.index} | MESAFE`, desc: t.indexDesc, siteUrl, body, hero, summary: rows && now ? indexText({ lang, rows, now, siteUrl }) : '' })
 }
 
@@ -191,7 +196,7 @@ function mountPages(app, getState, { siteUrl }) {
   for (const lang of LANGS) {
     page(`/${lang}`, now => {
       const states = COUNTRIES.map(c => [c, getState(c.iso)]), all = states.map(([, s]) => s.osint), ok = isFresh('reports', all[0]?.reportsAt, now)
-      return renderIndex({ lang, siteUrl, now, botName: getState().botName, rows: Object.fromEntries(states.map(([c, s]) => [c.iso, summarize(c, s, now)])), news: ok ? [...new Map(all.flatMap(o => o.reports).map(r => [r.url, r])).values()] : null, strikes: ok ? all.flatMap(o => o.strikes || []) : [] })
+      return renderIndex({ lang, siteUrl, now, botName: getState().botName, rows: Object.fromEntries(states.map(([c, s]) => [c.iso, summarize(c, s, now)])), news: ok ? [...new Map(all.flatMap(o => o.reports).map(r => [r.url, r])).values()] : null, strikes: ok ? all[0].strikes || [] : null })
     })
     for (const key of Object.keys(INFO)) app.get(`/${lang}/${key}`, (_req, res) => send(res, renderInfo({ lang, key, siteUrl })))
     for (const country of COUNTRIES) {
