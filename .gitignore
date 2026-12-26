@@ -6,3 +6,9 @@ server/serviceAccount.json
 server/opensky_dumps/
 server/firms_dumps/
 .env
+.DS_Store
+.idea/
+*.iml
+.firebase/
+server/cache/
+server/flights.csv

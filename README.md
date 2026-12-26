@@ -3,8 +3,13 @@
 Real-time conflict monitoring dashboard for the Middle East.
 Aircraft tracking (ADS-B), fire hotspots (NASA FIRMS + EUMETSAT MTG), airport data, and simulation mode.
 
-**Live:** https://mesafe.ainus.dev
+**Status:** the hosted demo is offline. Run it locally with your own API keys.
 **Repository:** https://github.com/ainusdev/mesafe-dashboard
+
+> **Not an official warning system.** Do not use this for safety decisions. Follow your
+> government and local authorities. Data can be late, missing or wrong: fire hotspots include
+> gas flares, aircraft positions are estimated between updates, and military aircraft are
+> guessed from callsigns and address ranges.
 
 ---
 
@@ -200,3 +205,15 @@ Base URL: `https://api.mesafe.ainus.dev`
 **Fire object fields:** `id`, `coords [lon,lat]`, `acqTimestamp`, `acqDate`, `acqTime`, `brightness` (0–1), `frp` (MW), `intensity` (LOW/MEDIUM/HIGH/EXTREME), `confidence` (h/m/l/nominal)
 
 **`airport_snapshots/latest`** — Latest airport data (overwrite)
+
+---
+
+## License
+
+The code is released under the [MIT License](LICENSE). The license covers this code only.
+Data and services keep their own terms, so check them before you publish or sell anything built on this:
+
+- **OpenSky Network, airplanes.live**: offered for non-commercial use; commercial use needs their permission.
+- **FlightAware**: airport status is read from public web pages, not from their API. Use their API under its license for anything beyond local experiments.
+- **NASA FIRMS, EUMETSAT, OurAirports, flagcdn**: see each provider's terms.
+- **Mapbox GL JS v3**: not open source; needs a Mapbox account and token.
