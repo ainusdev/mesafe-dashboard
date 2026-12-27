@@ -3,10 +3,21 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
-const { labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, parseGkg, unzipFirst, fileTimes } = require('../server/lib/osint.js')
+const { labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, parseGkg, unzipFirst, fileTimes, stampPublished } = require('../server/lib/osint.js')
 const NOW = Date.UTC(2026, 11, 26, 12), H = 3600_000
 const art = (title, domain, h = 1) => ({ title, domain, url: `https://${domain}/a`, seendate: new Date(NOW - h * H).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '') })
 
+test('원문의 datePublished 를 읽어 GDELT 시각 대신 쓴다', async () => {
+  const sreq = createRequire(new URL('../server/lib/osint.js', import.meta.url))
+  const axios = sreq('axios')
+  const orig = axios.get
+  axios.get = async () => ({ data: '<meta property="article:published_time" content="2026-12-26T10:20:19.454Z">' })
+  try {
+    const reports = [{ level: 'reported', url: 'https://example.test/pub-time', at: NOW - H }]
+    await stampPublished(reports, NOW)
+    assert.equal(reports[0].at, Date.parse('2026-12-26T10:20:19.454Z'))
+  } finally { axios.get = orig }
+})
 test('한 곳만 말한 이야기는 루머다', () => {
   const [r] = labelReports([art('Explosion heard near Riyadh airport', 'unknown-blog.net')], NOW)
   assert.equal(r.level, 'rumor')

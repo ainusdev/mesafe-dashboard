@@ -36,6 +36,48 @@ const listed = (list, d) => list.some(k => host(d) === k || host(d).endsWith(`.$
 const known = d => listed(CONFIG.knownOutlets, d)
 const seen = s => Date.parse(String(s).replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, '$1-$2-$3T$4:$5:$6Z'))
 
+// 원문이 밝힌 발행 시각 — GDELT 가 본 시각(seendate)은 발행보다 몇 시간 늦을 수 있다(예: DW 6시간).
+// 카드가 가리키는 원문 주소를 직접 열어 datePublished 를 읽고, 읽으면 그 시각으로 보여 준다.
+const PUB = new Map() // url -> { at, checked }
+const PUB_TTL = 6 * HOUR
+const PUB_PATTERNS = [
+  /"datePublished"\s*:\s*"([^"]+)"/,
+  /property=["']article:published_time["'][^>]*content=["']([^"']+)["']/i,
+  /content=["']([^"']+)["'][^>]*property=["']article:published_time["']/i,
+  /property=["']og:published_time["'][^>]*content=["']([^"']+)["']/i,
+  /<meta[^>]+name=["']pubdate["'][^>]*content=["']([^"']+)["']/i,
+  /<meta[^>]+name=["']publish-date["'][^>]*content=["']([^"']+)["']/i,
+]
+async function publishedAt(url, now) {
+  const hit = PUB.get(url)
+  if (hit && now - hit.checked < PUB_TTL) return hit.at
+  let at = null
+  try {
+    const html = String(await axios.get(url, { timeout: 8000, responseType: 'text', maxContentLength: 2_000_000,
+      headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36' } }).then(r => r.data) || '')
+    for (const rx of PUB_PATTERNS) {
+      const m = html.match(rx); if (!m) continue
+      const t = Date.parse(m[1])
+      if (Number.isFinite(t) && t <= now + 60_000) { at = t; break }
+    }
+  } catch { /* 못 읽으면 GDELT 시각 그대로 */ }
+  PUB.set(url, { at, checked: now })
+  return at
+}
+// 모든 보도(보도·루머 전부)에 원문 사이트 시각을 붙인다 — 6개씩 나눠 받고, 하나가 실패해도 나머지는 그대로 돈다.
+async function stampPublished(reports, now) {
+  const queue = [...reports]
+  const worker = async () => {
+    while (queue.length) {
+      const r = queue.shift(), at = await publishedAt(r.url, now)
+      if (at) r.at = at
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(6, reports.length) }, worker))
+  reports.sort((a, b) => b.at - a.at)
+  return reports
+}
+
 function similar(a, b) {
   const both = [...a].filter(w => b.has(w)).length
   return both / (a.size + b.size - both || 1) >= 0.5
@@ -231,6 +273,7 @@ async function fetchReports() {
   if (news.files.length < times.length * 0.8) throw new Error(`GDELT files missing: ${times.length - news.files.length}/${times.length}`)
   fs.mkdirSync(path.dirname(STORE), { recursive: true }); fs.writeFileSync(STORE, JSON.stringify(news))
   const reports = labelReports(news.articles, now)
+  await stampPublished(reports, now).catch(() => {})
   Object.assign(state, { reports, strikes: strikesOf(reports), reportsAt: now })
   queueTranslations(reports)
   return { files: todo.length, failed, articles: news.articles.length, items: state.reports.length }
@@ -239,4 +282,4 @@ async function fetchReports() {
 const queueTranslations = (reports = state.reports) => translate.queueTitles([...reports].sort((a, b) => (a.level === 'rumor') - (b.level === 'rumor') || b.at - a.at).map(r => r.title))
 const osintFor = iso => ({ official: state.official.filter(i => i.iso === iso), reports: forCountry(state.reports, iso), strikes: state.strikes, officialAt: state.officialAt, reportsAt: state.reportsAt })
 
-module.exports = { notFuture, parseGkg, unzipFirst, fileTimes, LABELS: T, ago, isFresh, similar, words, esc, snapshot: () => state, labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, newsList, strikeKind, strikeState, strikeIn, strikesOf, strikeName, fetchOfficial, fetchReports, queueTranslations, osintFor }
+module.exports = { notFuture, parseGkg, unzipFirst, fileTimes, LABELS: T, ago, isFresh, similar, words, esc, snapshot: () => state, labelReports, countriesIn, parseUs, parseUk, forCountry, renderOsint, newsList, strikeKind, strikeState, strikeIn, strikesOf, strikeName, fetchOfficial, fetchReports, queueTranslations, osintFor, publishedAt, stampPublished }
