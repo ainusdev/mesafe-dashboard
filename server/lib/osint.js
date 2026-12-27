@@ -35,11 +35,16 @@ const host = d => String(d || '').toLowerCase().replace(/^www\./, '')
 const listed = (list, d) => list.some(k => host(d) === k || host(d).endsWith(`.${k}`))
 const known = d => listed(CONFIG.knownOutlets, d)
 const seen = s => Date.parse(String(s).replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, '$1-$2-$3T$4:$5:$6Z'))
+// GDELT 가 원문에서 뽑은 발행 시각(PAGE_PRECISEPUBTIMESTAMP, 일부 글만) → 그다음 GDELT 가 본 시각(seendate)
+const pubAtOf = a => { const p = a.pub ? seen(a.pub) : NaN, s = seen(a.seendate); return Number.isFinite(p) && p <= s ? p : s }
+const itemKind = a => { const p = a.pub ? seen(a.pub) : NaN, s = seen(a.seendate); return Number.isFinite(p) && p <= s ? 'gdelt' : 'seen' }
 
 // 원문이 밝힌 발행 시각 — GDELT 가 본 시각(seendate)은 발행보다 몇 시간 늦을 수 있다(예: DW 6시간).
 // 카드가 가리키는 원문 주소를 직접 열어 datePublished 를 읽고, 읽으면 그 시각으로 보여 준다.
 const PUB = new Map() // url -> { at, checked }
 const PUB_TTL = 6 * HOUR
+const PUB_FAIL_TTL = 20 * 60_000 // 못 읽은 주소는 20분 뒤에 다시 시도한다
+const HAS_TZ = /(?:Z|[+-]\d\d:?\d\d)$/i
 const PUB_PATTERNS = [
   /"datePublished"\s*:\s*"([^"]+)"/,
   /property=["']article:published_time["'][^>]*content=["']([^"']+)["']/i,
@@ -50,14 +55,16 @@ const PUB_PATTERNS = [
 ]
 async function publishedAt(url, now) {
   const hit = PUB.get(url)
-  if (hit && now - hit.checked < PUB_TTL) return hit.at
+  if (hit && now - hit.checked < (hit.at ? PUB_TTL : PUB_FAIL_TTL)) return hit.at
   let at = null
   try {
     const html = String(await axios.get(url, { timeout: 8000, responseType: 'text', maxContentLength: 2_000_000,
       headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36' } }).then(r => r.data) || '')
     for (const rx of PUB_PATTERNS) {
       const m = html.match(rx); if (!m) continue
-      const t = Date.parse(m[1])
+      const val = m[1].trim()
+      if (!HAS_TZ.test(val)) continue // 시간대가 없는 값·날짜만 있는 값은 발행 시각으로 쓰지 않는다
+      const t = Date.parse(val)
       if (Number.isFinite(t) && t <= now + 60_000) { at = t; break }
     }
   } catch { /* 못 읽으면 GDELT 시각 그대로 */ }
@@ -70,7 +77,7 @@ async function stampPublished(reports, now) {
   const worker = async () => {
     while (queue.length) {
       const r = queue.shift(), at = await publishedAt(r.url, now)
-      if (at) r.at = at
+      if (at) { r.at = at; r.atSource = 'article' }
     }
   }
   await Promise.all(Array.from({ length: Math.min(6, reports.length) }, worker))
@@ -95,7 +102,7 @@ function countriesIn(title) {
 function labelReports(articles, now) {
   const groups = []
   for (const a of articles) {
-    const at = seen(a.seendate)
+    const at = pubAtOf(a)
     if (!/^https?:\/\//.test(a.url || '') || !(now - at <= REPORT_WINDOW)) continue
     const w = words(a.title), g = groups.find(x => similar(x.w, w))
     if (g) g.items.push({ ...a, at }); else groups.push({ w, items: [{ ...a, at }] })
@@ -105,7 +112,7 @@ function labelReports(articles, now) {
     // 통신사 글을 그대로 실은 사이트들은 한 곳으로 센다 — 제목이 다른 글과 다른 사이트가 둘 다 여럿이어야 한다
     const outlets = Math.min(new Set(items.map(i => host(i.domain))).size, new Set(items.map(i => [...words(i.title)].sort().join(' '))).size)
     const level = known(lead.domain) || outlets >= CONFIG.minOutlets ? 'reported' : 'rumor'
-    return { level, title: lead.title, url: lead.url, source: host(lead.domain), state: listed(CONFIG.stateOutlets, lead.domain), outlets, at: Math.max(...items.map(i => i.at)), isos: countriesIn(lead.title), places: lead.places || [] }
+    return { level, title: lead.title, url: lead.url, source: host(lead.domain), state: listed(CONFIG.stateOutlets, lead.domain), outlets, at: lead.at, atSource: itemKind(lead), isos: countriesIn(lead.title), places: lead.places || [] }
   }).sort((a, b) => b.at - a.at)
 }
 // 제목에 중동 나라와 안전 낱말이 함께 있는 글만 남긴다
@@ -133,9 +140,13 @@ function placesIn(title, locations) {
 }
 function parseGkg(tsv) {
   return tsv.split('\n').flatMap(row => {
-    const c = row.split('\t'), title = withoutSiteName(decode(c[26]?.match(/<PAGE_TITLE>(.*?)<\/PAGE_TITLE>/)?.[1] || ''), c[3])
+    const c = row.split('\t'), extra = c[26] || '', title = withoutSiteName(decode(extra.match(/<PAGE_TITLE>(.*?)<\/PAGE_TITLE>/)?.[1] || ''), c[3])
     if (!title || !/^\d{14}$/.test(c[1]) || !countriesIn(title).length || !CONFIG.safetyWords.some(w => spaced(title).includes(` ${w} `))) return []
-    return [{ title, url: c[4], domain: c[3], seendate: c[1].replace(/^(\d{8})(\d{6})$/, '$1T$2Z'), places: placesIn(title, c[10]) }]
+    const pub = extra.match(/<PAGE_PRECISEPUBTIMESTAMP>(\d{14})<\/PAGE_PRECISEPUBTIMESTAMP>/)?.[1]
+    // GDELT 가 원문에서 읽은 발행 시각. 시각이 비어 있는 값(000000)은 쓰지 않는다
+    const item = { title, url: c[4], domain: c[3], seendate: c[1].replace(/^(\d{8})(\d{6})$/, '$1T$2Z'), places: placesIn(title, c[10]) }
+    if (pub && !/000000$/.test(pub)) item.pub = pub.replace(/^(\d{8})(\d{6})$/, '$1T$2Z')
+    return [item]
   })
 }
 // 파일이 하나 든 zip 을 푼다
@@ -221,7 +232,7 @@ const ago = (t, at, now) => relative(at, now, t)
 // /ko 에서는 저장된 한국어 제목을 크게, 원문 영어를 작게 아래에 둔다. 번역이 없으면 원문 그대로다
 function newsList(items, { lang, now, countries, head, getKo: lookup = translate.getKo }) {
   const t = T[lang], names = i => (i.isos || []).slice(0, 2).map(iso => COUNTRIES.find(c => c.iso === iso)?.name[lang]).filter(Boolean).join(', ')
-  const when = i => (i.dateOnly ? esc(new Date(i.at).toISOString().slice(0, 10)) : relTag(i.at, now, t))
+  const when = i => (i.dateOnly ? esc(new Date(i.at).toISOString().slice(0, 10)) : relTag(i.at, now, t) + (i.atSource === 'seen' ? (lang === 'ko' ? ' 수집' : ' collected') : ''))
   const meta = i => [i.at && when(i), i.source && esc(i.source), i.state && esc(t.state), i.outlets > 1 && esc(t.outlets(i.outlets))].filter(Boolean).join(', ')
   const title = i => {
     const ko = lang === 'ko' ? (i.titleKo || lookup(i.title)) : null
@@ -251,7 +262,7 @@ async function fetchOfficial() {
 }
 // GDELT 가 15분마다 공개하는 뉴스 파일. 검색 창구는 자주 막혀서 파일을 직접 읽고, 고른 글만 저장해 둔다.
 const GDELT = { list: 'https://data.gdeltproject.org/gdeltv2/lastupdate.txt', file: t => `https://storage.googleapis.com/data.gdeltproject.org/gdeltv2/${t}.gkg.csv.zip` }
-const STORE_VERSION = 2
+const STORE_VERSION = 3
 const STORE = path.join(__dirname, '..', 'cache', 'reports.json')
 let news = null // { files: [시각], articles: [...] }
 
@@ -268,13 +279,18 @@ async function fetchReports() {
     for (const d of done) d.status === 'fulfilled' ? (news.files.push(d.value.t), news.articles.push(...d.value.found)) : failed++
   }
   const now = Date.now(), oldest = times[times.length - 1]
-  news = { v: STORE_VERSION, files: news.files.filter(t => t >= oldest), articles: notFuture([...new Map(news.articles.map(a => [a.url, a])).values()], now).filter(a => now - seen(a.seendate) <= REPORT_WINDOW) }
+  // 같은 주소를 여러 번 봤으면 가장 이른 시각 쪽을 남긴다 — 나중에 본 시각이 발행 시각을 밀지 않게
+  const merged = new Map()
+  for (const a of news.articles) { const old = merged.get(a.url); if (!old || pubAtOf(a) < pubAtOf(old)) merged.set(a.url, a) }
+  news = { v: STORE_VERSION, files: news.files.filter(t => t >= oldest), articles: notFuture([...merged.values()], now).filter(a => now - pubAtOf(a) <= REPORT_WINDOW) }
   // 하루치의 대부분을 못 읽었으면 '소식 없음'이라고 말할 수 없다
   if (news.files.length < times.length * 0.8) throw new Error(`GDELT files missing: ${times.length - news.files.length}/${times.length}`)
   fs.mkdirSync(path.dirname(STORE), { recursive: true }); fs.writeFileSync(STORE, JSON.stringify(news))
   const reports = labelReports(news.articles, now)
   await stampPublished(reports, now).catch(() => {})
-  Object.assign(state, { reports, strikes: strikesOf(reports), reportsAt: now })
+  // 원문 발행 시각을 붙이면 24시간보다 오래된 글이 드러난다 — 다시 거른다
+  const fresh = reports.filter(r => now - r.at <= REPORT_WINDOW)
+  Object.assign(state, { reports: fresh, strikes: strikesOf(fresh), reportsAt: now })
   queueTranslations(reports)
   return { files: todo.length, failed, articles: news.articles.length, items: state.reports.length }
 }

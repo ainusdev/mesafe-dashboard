@@ -118,3 +118,27 @@ test('뉴스 묶음이 미리 나와도 시각을 미래로 두지 않는다', (
   const { notFuture } = require('../server/lib/osint.js'), now = Date.UTC(2026, 11, 26, 12, 36, 10)
   const [a, b] = notFuture([{ url: 'a', seendate: '20261226T124500Z' }, { url: 'b', seendate: '20261226T121500Z' }], now); assert.equal(a.seendate, '20261226T123610Z'); assert.equal(b.seendate, '20261226T121500Z')
 })
+
+test('GDELT 가 원문에서 뽑은 발행 시각이 있으면 그것을, 없으면 본 시각을 쓴다', () => {
+  const withPub = { ...art('Explosion heard near Riyadh airport', 'www.reuters.com', 1), pub: '20261226T060000Z' }
+  const [r] = labelReports([withPub], NOW)
+  assert.equal(r.at, Date.UTC(2026, 11, 26, 6)); assert.equal(r.atSource, 'gdelt')
+  const [s] = labelReports([art('Explosion heard near Riyadh airport', 'www.reuters.com', 1)], NOW)
+  assert.equal(s.at, NOW - H); assert.equal(s.atSource, 'seen')
+})
+test('묶음 시각은 가장 늦은 기사가 아니라 대표 기사의 시각이다', () => {
+  const lead = art('Explosion heard near Riyadh airport', 'www.reuters.com', 3)
+  const other = art('Explosion near Riyadh airport heard overnight', 'blog.net', 1)
+  const [r] = labelReports([lead, other], NOW)
+  assert.equal(r.source, 'reuters.com'); assert.equal(r.at, NOW - 3 * H)
+})
+test('시간대 없는 datePublished 는 시각으로 쓰지 않는다', async () => {
+  const sreq = createRequire(new URL('../server/lib/osint.js', import.meta.url))
+  const axios = sreq('axios'), orig = axios.get
+  axios.get = async () => ({ data: '<meta property="article:published_time" content="2026-12-26T10:20:19">' })
+  try {
+    const reports = [{ level: 'reported', url: 'https://example.test/no-tz', at: NOW - H, atSource: 'seen' }]
+    await stampPublished(reports, NOW)
+    assert.equal(reports[0].at, NOW - H); assert.equal(reports[0].atSource, 'seen')
+  } finally { axios.get = orig }
+})
