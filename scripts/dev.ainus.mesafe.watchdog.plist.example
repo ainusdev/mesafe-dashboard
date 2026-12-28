@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>dev.ainus.mesafe.watchdog</string>
+
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/bash</string>
+		<string>/Users/ainus/team-ainus/mesafe-live/scripts/mesafe_watchdog.sh</string>
+	</array>
+
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>DRY_RUN</key>
+		<string>0</string>
+		<key>MESAFE_DOMAIN</key>
+		<string>system</string>
+		<key>MESAFE_LABEL</key>
+		<string>dev.ainus.mesafe</string>
+		<key>LOG_FILE</key>
+		<string>/Users/ainus/Library/Logs/mesafe-watchdog.log</string>
+		<key>STATE_DIR</key>
+		<string>/tmp/mesafe-watchdog-state</string>
+		<key>ALERT_HOOK</key>
+		<string></string>
+		<key>NTFY_TOPIC</key>
+		<string></string>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+	</dict>
+
+	<key>WorkingDirectory</key>
+	<string>/Users/ainus/team-ainus/mesafe-live/scripts</string>
+
+	<key>StandardOutPath</key>
+	<string>/Users/ainus/Library/Logs/mesafe-watchdog.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/ainus/Library/Logs/mesafe-watchdog.log</string>
+
+	<key>StartInterval</key>
+	<integer>60</integer>
+
+	<key>RunAtLoad</key>
+	<false/>
+</dict>
+</plist>
